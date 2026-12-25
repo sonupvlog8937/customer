@@ -5,13 +5,16 @@ import {
   performSearch,
   fetchSearchDefaults,
   fetchRecentSearches,
+  deleteRecentSearchItem,
+  clearAllRecentSearches,
   setSearchQuery,
   setIsDropdownOpen,
   setActiveIndex,
   clearSearchState,
+  abortSuggestions,
 } from "../store/searchSlice";
 
-const DEBOUNCE_MS = 250;
+const DEBOUNCE_MS = 180;
 
 /**
  * Intelligent search hook with debounce, abort, and keyboard navigation.
@@ -26,6 +29,7 @@ export default function useSearch({ autoLoadDefaults = true } = {}) {
     loading,
     suggestionsLoading,
     suggestions,
+    inCategorySuggestions,
     recentSearches,
     topSearches,
     trending,
@@ -74,15 +78,29 @@ export default function useSearch({ autoLoadDefaults = true } = {}) {
     [dispatch, debouncedFetchSuggestions],
   );
 
+  const syncQueryFromUrl = useCallback(
+    (value) => {
+      clearTimeout(debounceRef.current);
+      abortSuggestions();
+      dispatch(setSearchQuery(value));
+      dispatch(setActiveIndex(-1));
+    },
+    [dispatch],
+  );
+
   const onFocus = useCallback(() => {
     dispatch(setIsDropdownOpen(true));
     if (!search.trim()) {
       dispatch(fetchSearchDefaults());
       dispatch(fetchRecentSearches());
+    } else {
+      dispatch(fetchSuggestions({ query: search }));
     }
   }, [dispatch, search]);
 
   const onClose = useCallback(() => {
+    clearTimeout(debounceRef.current);
+    abortSuggestions();
     dispatch(setIsDropdownOpen(false));
     dispatch(setActiveIndex(-1));
   }, [dispatch]);
@@ -101,10 +119,13 @@ export default function useSearch({ autoLoadDefaults = true } = {}) {
   const selectableItems = useMemo(() => {
     const items = [];
     if (didYouMean) items.push({ type: "correction", value: didYouMean });
+    (inCategorySuggestions || []).forEach((c) =>
+      items.push({ type: "inCategory", value: c.query, catId: c.catId, label: c.label }),
+    );
     suggestions.forEach((s) => items.push({ type: "suggestion", value: s }));
-    products.slice(0, 5).forEach((p) => items.push({ type: "product", value: p.name, product: p }));
+    products.slice(0, 6).forEach((p) => items.push({ type: "product", value: p.name, product: p }));
     return items;
-  }, [didYouMean, suggestions, products]);
+  }, [didYouMean, inCategorySuggestions, suggestions, products]);
 
   const onKeyDown = useCallback(
     (event) => {
@@ -159,12 +180,25 @@ export default function useSearch({ autoLoadDefaults = true } = {}) {
     [recentSearches],
   );
 
+  const removeRecentSearch = useCallback(
+    (keyword) => {
+      if (!keyword) return;
+      dispatch(deleteRecentSearchItem(keyword));
+    },
+    [dispatch],
+  );
+
+  const clearRecentSearches = useCallback(() => {
+    dispatch(clearAllRecentSearches());
+  }, [dispatch]);
+
   return {
     wrapperRef,
     search,
     loading,
     suggestionsLoading,
     suggestions,
+    inCategorySuggestions: inCategorySuggestions || [],
     recentKeywords,
     topSearches,
     trending,
@@ -185,11 +219,14 @@ export default function useSearch({ autoLoadDefaults = true } = {}) {
     totalPages,
     filterOptions,
     onQueryChange,
+    syncQueryFromUrl,
     onFocus,
     onClose,
     executeSearch,
     onKeyDown,
     clearSearch: () => dispatch(clearSearchState()),
+    removeRecentSearch,
+    clearRecentSearches,
     openDropdown: () => dispatch(setIsDropdownOpen(true)),
   };
 }

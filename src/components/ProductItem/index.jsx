@@ -1,34 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Rating from "@mui/material/Rating";
+import CircularProgress from "@mui/material/CircularProgress";
 import { FaRegHeart } from "react-icons/fa";
 import { IoMdHeart } from "react-icons/io";
 import { useAppContext } from "../../hooks/useAppContext";
-import { postData } from "../../utils/api";
+import { deleteData, postData } from "../../utils/api";
 import ProductOptionsDialog from "./ProductOptionsDialog";
-
-/* Image ratio ek jagah se change karo (RN card jaisa chahiye to yahi badlo) */
-const IMAGE_RATIO = "1 / 1";
+import "./style.css";
 
 /* ─────────────────────────────────────────────
-   Tag / badge logic — image ke niche-left me dikhta hai
+   Tag / badge logic — Admin selected badge only (top-left)
 ───────────────────────────────────────────── */
 const getProductTag = (product) => {
   const stock = Number(product?.countInStock || 0);
-  const sold = Number(
-    product?.soldCount || product?.totalSales || product?.sales || product?.sold || 0,
-  );
-  const reviews = Number(product?.numReviews || 0);
-  const rating = Number(product?.rating || 0);
-  const discount = Number(product?.discount || 0);
-
   if (stock <= 0) return { label: "Out of Stock", key: "oos" };
-  if (stock <= 5) return { label: `Only ${stock} Left`, key: "low" };
-  if (stock <= 10) return { label: `${stock} Available`, key: "avail" };
-  if (sold >= 10) return { label: "Best Seller", key: "best" };
-  if (reviews > 0 && rating >= 4.2) return { label: "Top Rated", key: "top" };
-  if (discount >= 25) return { label: "Trending", key: "trend" };
-  return { label: "Featured", key: "feat" };
+
+  const rawBadge = typeof product?.badge === "string" ? product.badge.trim() : "";
+  if (rawBadge === "Best Seller") return { label: "Best Seller", key: "best" };
+  if (rawBadge === "Trending") return { label: "Trending", key: "trend" };
+  if (rawBadge === "Zeedaddy Choice") return { label: "Zeedaddy Choice", key: "choice" };
+  if (rawBadge === "Sale") return { label: "Sale", key: "sale" };
+
+  return null;
 };
 
 const inr = (n) =>
@@ -39,181 +33,67 @@ const inr = (n) =>
   });
 
 /* ─────────────────────────────────────────────
-   Styles (CSS classes — hover/focus/touch/reduced-motion sab handle)
-   MOBILE: 2 cards per row ke liye card width:100% + min-width:0 hai,
-   aur 640px / 400px pe sab kuch compact hota hai.
-───────────────────────────────────────────── */
-const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap');
-
-.pi { --brand:#e84040; --brand-2:#ff7a45; --ink:#111827; --muted:#6b7280; --line:#eef0f4;
-  font-family:'Sora',sans-serif; position:relative; display:flex; background:#fff;
-  width:100%; min-width:0; height:100%; box-sizing:border-box;
-  border:1px solid var(--line); border-radius:18px; overflow:hidden;
-  box-shadow:0 1px 3px rgba(17,24,39,.05),0 6px 20px rgba(17,24,39,.06);
-  transition:box-shadow .25s ease, transform .25s ease, border-color .25s ease; }
-.pi *, .pi *::before, .pi *::after { box-sizing:border-box; }
-.pi:hover { transform:translateY(-4px); border-color:#fde1e1;
-  box-shadow:0 12px 36px rgba(232,64,64,.14),0 2px 8px rgba(17,24,39,.06); }
-.pi--grid { flex-direction:column; }
-.pi--list { flex-direction:row; }
-
-/* image */
-.pi__media { position:relative; overflow:hidden; background:linear-gradient(135deg,#f6f7fb,#eef0f6); flex-shrink:0; }
-.pi--grid .pi__media { width:100%; aspect-ratio:${IMAGE_RATIO}; }
-.pi--list .pi__media { width:190px; min-width:190px; }
-.pi__link { display:block; width:100%; height:100%; }
-.pi__img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s ease; }
-.pi__img--alt { position:absolute; inset:0; opacity:0; transition:opacity .4s ease, transform .5s ease; }
-.pi:hover .pi__img { transform:scale(1.06); }
-.pi:hover .pi__img--alt { opacity:1; }
-
-/* badge — image ke bottom-left (transparent / glass) */
-.pi__badges { position:absolute; left:10px; bottom:10px; z-index:5; display:flex; gap:6px; max-width:calc(100% - 20px); }
-.pi__wishlist { position:absolute; top:10px; left:10px; z-index:6; width:34px; height:34px; border:none; border-radius:50%;
-  display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.92); color:#374151; box-shadow:0 2px 10px rgba(0,0,0,.14);
-  cursor:pointer; transition:transform .18s ease, background .18s ease, color .18s ease; }
-.pi__wishlist:hover { transform:scale(1.06); }
-.pi__wishlist--on { background:#fff0f0; color:var(--brand); }
-.pi__sponsored { position:absolute; top:10px; right:10px; z-index:5; border-radius:999px; padding:5px 9px;
-  color:#fff; font-size:10px; font-weight:700; background:rgba(17,24,39,.78); }
-.pi__badge { display:inline-flex; align-items:center; gap:5px; color:#fff; font-size:10.5px; font-weight:700;
-  letter-spacing:.03em; padding:5px 10px; border-radius:999px; white-space:nowrap;
-  max-width:100%; overflow:hidden; text-overflow:ellipsis;
-  background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.45);
-  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
-  text-shadow:0 1px 2px rgba(0,0,0,.35); }
-.pi__badge::before { content:""; flex-shrink:0; width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.9); }
-
-/* out of stock */
-.pi--oos .pi__img { filter:grayscale(.85); opacity:.75; }
-
-/* hover actions */
-.pi__actions { position:absolute; top:10px; right:10px; z-index:6; display:flex; flex-direction:column; gap:6px;
-  opacity:0; transform:translateX(8px); transition:opacity .22s ease, transform .22s ease; }
-.pi:hover .pi__actions, .pi:focus-within .pi__actions { opacity:1; transform:none; }
-@media (hover:none) { .pi__actions { opacity:1; transform:none; } }
-.pi__action { width:34px; height:34px; border-radius:50%; border:none; cursor:pointer; background:rgba(255,255,255,.95);
-  color:#222; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.14);
-  transition:background .18s, color .18s, transform .15s; }
-.pi__action:hover { background:#fff0f0; color:var(--brand); transform:scale(1.1); }
-.pi__action--on { background:#fff0f0; color:var(--brand); }
-
-/* body */
-.pi__body { display:flex; flex-direction:column; gap:6px; padding:13px 14px 15px; flex:1; min-width:0; }
-.pi--list .pi__body { padding:18px 20px; justify-content:space-between; }
-.pi__brand { font-size:10.5px; font-weight:600; color:#9ca3af; text-transform:uppercase; letter-spacing:.07em;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
-/* title — sirf 1 line, phir ... */
-.pi__title { display:block; max-width:100%; font-size:13.5px; font-weight:600; color:var(--ink); line-height:1.45;
-  text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color .18s; }
-.pi__title:hover { color:var(--brand); }
-.pi--list .pi__title { font-size:15px; }
-.pi__desc { margin:0; font-size:13px; color:var(--muted); line-height:1.55; display:-webkit-box;
-  -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-
-/* rating */
-.pi__rating { display:flex; align-items:center; gap:5px; min-height:20px; min-width:0; overflow:hidden; }
-.pi__rating-chip { flex-shrink:0; background:linear-gradient(135deg,#22c55e,#15803d); color:#fff; font-size:11px; font-weight:700;
-  border-radius:6px; padding:2px 7px; line-height:1.3; white-space:nowrap; }
-.pi__rating-count { font-size:11px; color:#9ca3af; font-weight:500; white-space:nowrap; }
-
-/* price */
-.pi__foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:auto;
-  padding-top:10px; border-top:1px dashed var(--line); }
-.pi__prices { display:flex; align-items:baseline; gap:4px 7px; flex-wrap:wrap; min-width:0; }
-.pi__price { font-size:16px; font-weight:700; color:var(--brand); white-space:nowrap; }
-.pi__old { font-size:12px; color:#b6bcc8; text-decoration:line-through; font-weight:500; white-space:nowrap; }
-.pi__save { font-size:10.5px; font-weight:700; color:#15803d; background:#dcfce7; padding:2px 7px; border-radius:999px; white-space:nowrap; }
-
-/* add button */
-.pi__add { display:flex; align-items:center; justify-content:center; gap:5px; border:none; cursor:pointer;
-  color:#fff; font:700 12px 'Sora',sans-serif; padding:9px 14px; border-radius:10px; white-space:nowrap;
-  background:linear-gradient(135deg,var(--brand),var(--brand-2)); box-shadow:0 4px 12px rgba(232,64,64,.28);
-  transition:transform .18s, box-shadow .18s, filter .18s; }
-.pi--grid .pi__add { width:100%; margin-top:8px; }
-.pi__add:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.05); box-shadow:0 8px 18px rgba(232,64,64,.35); }
-.pi__add:disabled { background:#d1d5db; box-shadow:none; cursor:not-allowed; opacity:.7; }
-
-.pi__link:focus-visible, .pi__title:focus-visible, .pi__action:focus-visible, .pi__add:focus-visible {
-  outline:2px solid var(--brand); outline-offset:2px; }
-
-/* ═════════════ MOBILE — ek row me 2 product ═════════════ */
-@media (max-width:640px) {
-  .pi { border-radius:14px; box-shadow:0 1px 3px rgba(17,24,39,.05),0 3px 10px rgba(17,24,39,.06); }
-  /* touch pe hover-lift/zoom band (tap pe atakta hai) */
-  .pi:hover { transform:none; }
-  .pi:hover .pi__img { transform:none; }
-  .pi:hover .pi__img--alt { opacity:0; }
-
-  /* list view mobile pe bhi column card ban jata hai, taaki 2 per row fit ho */
-  .pi--list { flex-direction:column; }
-  .pi--list .pi__media { width:100%; min-width:0; aspect-ratio:${IMAGE_RATIO}; }
-  .pi--list .pi__body { padding:10px 10px 12px; justify-content:flex-start; }
-  .pi--list .pi__title { font-size:12.5px; }
-  .pi__desc { display:none; }
-
-  .pi__badges { left:6px; bottom:6px; max-width:calc(100% - 12px); }
-  .pi__badge { font-size:9px; padding:3px 7px; gap:4px; letter-spacing:.02em; }
-  .pi__badge::before { width:5px; height:5px; }
-
-  .pi__actions { top:6px; right:6px; gap:5px; }
-  .pi__action { width:28px; height:28px; }
-
-  .pi__body { padding:10px 10px 12px; gap:4px; }
-  .pi__brand { font-size:9px; letter-spacing:.05em; }
-  .pi__title { font-size:12.5px; line-height:1.4; }
-
-  .pi__rating { gap:4px; min-height:18px; }
-  .pi__rating-chip { font-size:10px; padding:1px 5px; border-radius:5px; }
-  .pi__rating-count { font-size:10px; }
-  /* MUI stars mobile pe hide — chip + count kaafi hai, jagah bachti hai */
-  .pi__rating .MuiRating-root { display:none; }
-
-  .pi__foot { flex-direction:column; align-items:stretch; gap:8px; padding-top:8px; }
-  .pi__prices { gap:2px 6px; }
-  .pi__price { font-size:14px; }
-  .pi__old { font-size:11px; }
-  .pi__save { font-size:9.5px; padding:2px 6px; }
-
-  .pi__add { font-size:11.5px; padding:8px 10px; border-radius:9px; gap:4px; }
-  .pi--grid .pi__add { margin-top:6px; }
-  .pi--list .pi__add { width:100%; margin-top:0; }
-}
-
-/* bahut chhote phones (<= 380px, jaise iPhone SE / chhote Android) */
-@media (max-width:380px) {
-  .pi { border-radius:12px; }
-  .pi__body, .pi--list .pi__body { padding:8px 8px 10px; }
-  .pi__badge { font-size:8.5px; padding:3px 6px; }
-  .pi__title, .pi--list .pi__title { font-size:12px; }
-  .pi__price { font-size:13px; }
-  .pi__old { font-size:10.5px; }
-  .pi__save { font-size:9px; padding:1px 5px; }
-  .pi__add { font-size:11px; padding:7px 8px; }
-}
-
-@media (prefers-reduced-motion:reduce) {
-  .pi, .pi *, .pi__img { transition:none !important; }
-  .pi:hover { transform:none; }
-}
-`;
-
-/* ─────────────────────────────────────────────
    Shared logic (grid + list dono use karte hain)
 ───────────────────────────────────────────── */
 const OPTION_KEYS = ["size", "weight", "RAM", "colorOptions", "productOptions"];
+
+const getCardImages = (item) => {
+  const raw = [];
+  if (typeof item?.coverImage === "string" && item.coverImage.trim()) {
+    raw.push(item.coverImage.trim());
+  }
+  if (Array.isArray(item?.images)) {
+    item.images.forEach((img) => {
+      if (typeof img === "string" && img.trim()) raw.push(img.trim());
+    });
+  }
+  if (Array.isArray(item?.colorOptions)) {
+    item.colorOptions.forEach((color) => {
+      if (Array.isArray(color?.images)) {
+        color.images.forEach((img) => {
+          if (typeof img === "string" && img.trim()) raw.push(img.trim());
+        });
+      }
+    });
+  }
+  return Array.from(new Set(raw));
+};
 
 const useProductCard = (item) => {
   const context = useAppContext();
   const location = useLocation();
   const [inWishlist, setInWishlist] = useState(false);
+  const [wishLoading, setWishLoading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  const cardImages = useMemo(() => getCardImages(item), [item]);
+  const primaryImage = cardImages[0] || item?.images?.[0] || "";
+
+  useEffect(() => {
+    if (!hovered || cardImages.length <= 1) {
+      setActiveIdx(0);
+      return undefined;
+    }
+
+    let intervalId = null;
+    const startTimer = setTimeout(() => {
+      setActiveIdx((prev) => (prev + 1) % cardImages.length);
+      intervalId = setInterval(() => {
+        setActiveIdx((prev) => (prev + 1) % cardImages.length);
+      }, 1150);
+    }, 500);
+
+    return () => {
+      clearTimeout(startTimer);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [hovered, cardImages.length]);
 
   const tag = useMemo(() => getProductTag(item), [item]);
-  const isOutOfStock = tag.key === "oos";
+  const isOutOfStock = Number(item?.countInStock || 0) <= 0;
   const hasOptions = OPTION_KEYS.some((k) => {
     if (k === "productOptions") {
       return Array.isArray(item?.productOptions) && item.productOptions.length > 0;
@@ -228,22 +108,39 @@ const useProductCard = (item) => {
     setInWishlist(!!found);
   }, [context?.myListData, item?._id]);
 
-  const toggleWishlist = useCallback(() => {
+  const toggleWishlist = useCallback(async () => {
     if (!context?.userData) {
       context?.alertBox("error", "Please login to add items to your wishlist");
       return;
     }
-    postData("/api/myList/add", {
-      productId: item?._id,
-      userId: context?.userData?._id,
-      productTitle: item?.name,
-      image: item?.images?.[0],
-      rating: item?.rating,
-      price: item?.price,
-      oldPrice: item?.oldPrice,
-      brand: item?.brand,
-      discount: item?.discount,
-    }).then((res) => {
+    if (wishLoading) return;
+    setWishLoading(true);
+    try {
+      const existing = context?.myListData?.find(
+        (x) => String(x.productId) === String(item?._id),
+      );
+      if (existing?._id) {
+        const res = await deleteData(`/api/myList/${existing._id}`);
+        if (res?.error === false || res?.success) {
+          context?.alertBox("success", res?.message || "Removed from wishlist");
+          setInWishlist(false);
+          context?.getMyListData();
+        } else {
+          context?.alertBox("error", res?.message || "Failed to remove from wishlist");
+        }
+        return;
+      }
+      const res = await postData("/api/myList/add", {
+        productId: item?._id,
+        userId: context?.userData?._id,
+        productTitle: item?.name,
+        image: primaryImage,
+        rating: item?.rating,
+        price: item?.price,
+        oldPrice: item?.oldPrice,
+        brand: item?.brand,
+        discount: item?.discount,
+      });
       if (res?.error === false) {
         context?.alertBox("success", res?.message);
         setInWishlist(true);
@@ -251,8 +148,12 @@ const useProductCard = (item) => {
       } else {
         context?.alertBox("error", res?.message);
       }
-    });
-  }, [context, item]);
+    } catch {
+      context?.alertBox("error", "Wishlist action failed");
+    } finally {
+      setWishLoading(false);
+    }
+  }, [context, item, primaryImage, wishLoading]);
 
   const addToCart = useCallback(
     async (selected = {}) => {
@@ -290,7 +191,7 @@ const useProductCard = (item) => {
         const res = await postData("/api/cart/add", {
           productId: item?._id,
           productTitle: item?.name,
-          image: item?.images?.[0],
+          image: primaryImage,
           rating: item?.rating,
           price: finalPrice,
           oldPrice: finalOldPrice,
@@ -319,7 +220,7 @@ const useProductCard = (item) => {
         setAdding(false);
       }
     },
-    [context, item],
+    [context, item, primaryImage],
   );
 
   const handleAdd = (e) => {
@@ -332,21 +233,33 @@ const useProductCard = (item) => {
   };
 
   return {
-    context, url, tag, isOutOfStock, inWishlist, adding,
+    context, url, tag, isOutOfStock, inWishlist, wishLoading, adding,
     optionsOpen, setOptionsOpen, toggleWishlist, addToCart, handleAdd,
+    cardImages, activeIdx, setHovered,
   };
 };
 
 /* ─────────────────────────────────────────────
    Small building blocks
 ───────────────────────────────────────────── */
-const Media = ({ item, url, tag, isOutOfStock, inWishlist, onWishlist, onQuickView }) => (
+const Media = ({ item, url, tag, isOutOfStock, inWishlist, wishLoading, onWishlist, onQuickView, cardImages, activeIdx }) => (
   <div className="pi__media">
     <Link to={url} state={{ product: item }} className="pi__link" aria-label={item?.name}>
-      <img className="pi__img" src={item?.images?.[0]} alt={item?.name || "Product"} loading="lazy" />
-      {item?.images?.length > 1 && (
-        <img className="pi__img pi__img--alt" src={item.images[1]} alt="" loading="lazy" />
-      )}
+      <div
+        className="pi__track"
+        style={{ transform: `translateX(-${activeIdx * 100}%)` }}
+      >
+        {(cardImages?.length ? cardImages : [""]).map((src, idx) => (
+          <div className="pi__slide" key={`${idx}-${src}`}>
+            <img
+              className="pi__img"
+              src={src}
+              alt={idx === 0 ? (item?.name || "Product") : ""}
+              loading={idx === 0 ? "lazy" : "eager"}
+            />
+          </div>
+        ))}
+      </div>
     </Link>
 
     <button
@@ -355,19 +268,41 @@ const Media = ({ item, url, tag, isOutOfStock, inWishlist, onWishlist, onQuickVi
       title={inWishlist ? "In Wishlist" : "Add to Wishlist"}
       aria-label={inWishlist ? "In wishlist" : "Add to wishlist"}
       aria-pressed={inWishlist}
+      aria-busy={wishLoading}
+      disabled={wishLoading}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         onWishlist?.();
       }}
     >
-      {inWishlist ? <IoMdHeart size={15} /> : <FaRegHeart size={13} />}
+      {wishLoading ? (
+        <CircularProgress size={13} color="inherit" />
+      ) : inWishlist ? (
+        <IoMdHeart size={13} />
+      ) : (
+        <FaRegHeart size={12} />
+      )}
     </button>
 
-    {/* Badge: image ke niche-left (transparent) */}
-    <div className="pi__badges">
-      <span className={`pi__badge pi__badge--${tag.key}`}>{tag.label}</span>
-    </div>
+    {/* Badge: image top-left (admin-assigned only) */}
+    {tag && (
+      <div className="pi__badges">
+        <span className={`pi__badge pi__badge--${tag.key}`}>{tag.label}</span>
+      </div>
+    )}
+
+    {cardImages?.length > 1 && (
+      <div className="pi__dots" aria-hidden="true">
+        {cardImages.slice(0, 6).map((_, idx) => (
+          <span
+            key={idx}
+            className={`pi__dot ${idx === activeIdx % Math.min(cardImages.length, 6) ? "pi__dot--active" : ""}`}
+          />
+        ))}
+      </div>
+    )}
+
     {item?.isSponsored && <span className="pi__sponsored">Sponsored</span>}
   </div>
 );
@@ -382,7 +317,7 @@ const RatingRow = ({ item }) => {
     <div className="pi__rating">
       <span className="pi__rating-chip">{Number.isInteger(value) ? value : value.toFixed(1)} ★</span>
       <Rating value={value} size="small" precision={0.1} readOnly sx={{ fontSize: "13px" }} />
-      <span className="pi__rating-count">({reviews})</span>
+      <span className="pi__rating-count">({reviews} {reviews === 1 ? "review" : "reviews"})</span>
     </div>
   );
 };
@@ -399,22 +334,27 @@ const Prices = ({ item }) => (
 /* ─────────────────────────────────────────────
    GRID CARD — default export
 ───────────────────────────────────────────── */
-const ProductItem = ({ item }) => {
+const ProductItem = ({ item, showRating = true }) => {
   const p = useProductCard(item);
 
   return (
     <>
-      <style>{CSS}</style>
-
-      <article className={`pi pi--grid ${p.isOutOfStock ? "pi--oos" : ""}`}>
+      <article
+        className={`pi pi--grid ${p.isOutOfStock ? "pi--oos" : ""}`}
+        onMouseEnter={() => p.setHovered(true)}
+        onMouseLeave={() => p.setHovered(false)}
+      >
         <Media
           item={item}
           url={p.url}
           tag={p.tag}
           isOutOfStock={p.isOutOfStock}
           inWishlist={p.inWishlist}
+          wishLoading={p.wishLoading}
           onWishlist={p.toggleWishlist}
           onQuickView={() => p.context?.handleOpenProductDetailsModal(true, item)}
+          cardImages={p.cardImages}
+          activeIdx={p.activeIdx}
         />
 
         <div className="pi__body">
@@ -424,7 +364,7 @@ const ProductItem = ({ item }) => {
             {item?.name}
           </Link>
 
-          <RatingRow item={item} />
+          {showRating && <RatingRow item={item} />}
           <Prices item={item} />
         </div>
       </article>
@@ -450,17 +390,22 @@ export const ProductItemList = ({ item }) => {
 
   return (
     <>
-      <style>{CSS}</style>
-
-      <article className={`pi pi--list ${p.isOutOfStock ? "pi--oos" : ""}`}>
+      <article
+        className={`pi pi--list ${p.isOutOfStock ? "pi--oos" : ""}`}
+        onMouseEnter={() => p.setHovered(true)}
+        onMouseLeave={() => p.setHovered(false)}
+      >
         <Media
           item={item}
           url={p.url}
           tag={p.tag}
           isOutOfStock={p.isOutOfStock}
           inWishlist={p.inWishlist}
+          wishLoading={p.wishLoading}
           onWishlist={p.toggleWishlist}
           onQuickView={() => p.context?.handleOpenProductDetailsModal(true, item)}
+          cardImages={p.cardImages}
+          activeIdx={p.activeIdx}
         />
 
         <div className="pi__body">

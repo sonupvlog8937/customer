@@ -1,8 +1,16 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useAppContext } from "../../hooks/useAppContext";
 import { useLocation, useNavigate } from "react-router-dom";
 import CircularProgress from "@mui/material/CircularProgress";
-import { IoSearch, IoTimeOutline, IoClose, IoFlameOutline, IoSparklesOutline, IoStorefrontOutline, IoPricetagOutline } from "react-icons/io5";
+import {
+  IoSearch,
+  IoTimeOutline,
+  IoClose,
+  IoFlameOutline,
+  IoSparklesOutline,
+  IoStorefrontOutline,
+  IoPricetagOutline,
+} from "react-icons/io5";
 import useSearch from "../../hooks/useSearch";
 
 const styles = `
@@ -18,43 +26,51 @@ const styles = `
     display: flex;
     align-items: center;
     width: 100%;
-    height: 42px;
-    background: #ffffff;
-    border-radius: 14px;
-    border: 1.5px solid #e0e0e0;
-    padding: 0 8px 0 16px;
+    height: 40px;
+    background: #f1f5f9;
+    border-radius: 5px;
+    border: 1.5px solid #cbd5e1;
+    padding: 0 5px 0 12px;
     gap: 8px;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+  }
+
+  .search-box:hover {
+    border-color: #94a3b8;
+    background: #ffffff;
   }
 
   .search-box:focus-within {
-    border-color: #1a1a2e;
-    box-shadow: 0 4px 20px rgba(26, 26, 46, 0.12);
+    background: #ffffff;
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
   }
 
-  .search-icon { font-size: 18px; color: #9e9e9e; flex-shrink: 0; transition: color 0.2s; }
-  .search-box:focus-within .search-icon { color: #1a1a2e; }
+  .search-icon { font-size: 17px; color: #64748b; flex-shrink: 0; transition: color 0.2s; }
+  .search-box:focus-within .search-icon { color: #7c3aed; }
 
   .search-input {
     flex: 1;
+    min-width: 0;
     height: 100%;
     border: none;
     outline: none;
     background: transparent;
-    font-size: 14.5px;
-    color: #1a1a2e;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #0f172a;
     font-family: inherit;
     letter-spacing: -0.01em;
   }
 
-  .search-input::placeholder { color: #b0b0b0; }
+  .search-input::placeholder { color: #64748b; font-weight: 400; }
 
   .clear-btn {
     background: none;
     border: none;
     cursor: pointer;
-    color: #b0b0b0;
+    color: #64748b;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -64,25 +80,29 @@ const styles = `
     flex-shrink: 0;
   }
 
-  .clear-btn:hover { background: #f0f0f0; color: #555; }
+  .clear-btn:hover { background: #e2e8f0; color: #0f172a; }
 
   .search-btn {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: transparent;
-    color: #9e9e9e;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, #FF6B2B, #EC4899);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
     border: none;
     cursor: pointer;
     flex-shrink: 0;
-    transition: color 0.2s, transform 0.1s;
+    box-shadow: 0 2px 8px rgba(236, 72, 153, 0.25);
+    transition: filter 0.2s, box-shadow 0.2s, transform 0.1s;
   }
 
-  .search-btn:hover { color: #1a1a2e; }
-  .search-btn:active { transform: scale(0.96); }
+  .search-btn:hover { filter: brightness(1.06); box-shadow: 0 4px 12px rgba(236, 72, 153, 0.35); }
+  .search-btn:active { transform: scale(0.97); }
 
   .search-dropdown {
     position: fixed;
@@ -93,40 +113,82 @@ const styles = `
     width: 100%;
     background: #ffffff;
     border-top: 1.5px solid #ececec;
-    box-shadow: 0 -4px 24px rgba(0,0,0,0.06);
+    box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.06);
     z-index: 9999;
     overflow: hidden;
-    animation: dropIn 0.18s ease;
+    animation: dropIn 0.16s ease;
   }
 
   @keyframes dropIn {
-    from { opacity: 0; transform: translateY(-8px); }
+    from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes sdShimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  @keyframes sdBar {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  .search-loading-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    background: linear-gradient(90deg, #ff6b2b, #ec4899, #7c3aed, #ff6b2b);
+    background-size: 200% 100%;
+    animation: sdBar 1.1s linear infinite;
+    z-index: 2;
   }
 
   .dropdown-scroll {
     height: 100%;
     overflow-y: auto;
-    padding: 12px 16px 80px;
+    padding: 12px 14px 80px;
   }
 
-  .dropdown-scroll::-webkit-scrollbar { width: 4px; }
+  @media (min-width: 993px) {
+    .search-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      bottom: auto;
+      max-height: 470px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+    }
+
+    .dropdown-scroll {
+      height: auto;
+      max-height: 470px;
+      padding: 10px 10px 12px;
+    }
+  }
+
+  .dropdown-scroll::-webkit-scrollbar { width: 5px; }
   .dropdown-scroll::-webkit-scrollbar-track { background: transparent; }
-  .dropdown-scroll::-webkit-scrollbar-thumb { background: #e0e0e0; border-radius: 4px; }
+  .dropdown-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 
   .section-label {
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #9e9e9e;
-    padding: 6px 10px 4px;
+    color: #64748b;
+    padding: 6px 8px 4px;
   }
 
-  .section-label svg { font-size: 13px; }
+  .section-label svg { font-size: 12px; color: #7c3aed; }
 
   .suggestion-list { list-style: none; margin: 0; padding: 0; }
 
@@ -134,42 +196,42 @@ const styles = `
   .suggestion-item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     width: 100%;
-    padding: 9px 10px;
+    padding: 7px 8px;
     border: none;
     background: transparent;
     text-align: left;
     cursor: pointer;
-    border-radius: 10px;
+    border-radius: 4px;
     font-family: inherit;
-    font-size: 14px;
-    color: #1a1a2e;
-    transition: background 0.13s;
-    letter-spacing: -0.01em;
+    font-size: 13px;
+    font-weight: 500;
+    color: #0f172a;
+    transition: background 0.12s;
   }
 
   .suggestion-list li button:hover,
   .suggestion-item:hover,
-  .suggestion-list li button.active { background: #f5f5f7; }
+  .suggestion-list li button.active { background: #f1f5f9; }
 
   .sugg-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: #f0f0f2;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    background: #f1f5f9;
     flex-shrink: 0;
-    font-size: 14px;
-    color: #5a5a7a;
+    font-size: 13px;
+    color: #64748b;
   }
 
-  .recent-icon { background: #f0f3ff; color: #4a6cf7; }
-  .trending-icon { background: #fff2f0; color: #e74c3c; }
-  .brand-icon { background: #fff8e6; color: #f59e0b; }
-  .category-icon { background: #ecfdf5; color: #10b981; }
+  .recent-icon { background: #eef2ff; color: #4f46e5; }
+  .trending-icon { background: #fff1f2; color: #e11d48; }
+  .brand-icon { background: #fffbeb; color: #d97706; }
+  .category-icon { background: #ecfdf5; color: #059669; }
 
   .chip-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 8px; }
 
@@ -177,55 +239,67 @@ const styles = `
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 5px 12px;
-    border-radius: 20px;
-    background: #f2f2f5;
-    border: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
     font-family: inherit;
-    font-size: 12.5px;
-    color: #3a3a5c;
+    font-size: 12px;
+    color: #334155;
     cursor: pointer;
-    transition: background 0.13s, transform 0.1s;
+    transition: background 0.12s, border-color 0.12s, transform 0.1s;
     font-weight: 500;
-    letter-spacing: -0.01em;
   }
 
-  .chip:hover { background: #e8e8ef; transform: translateY(-1px); }
-  .chip.recent-chip { background: #eef1ff; color: #4a6cf7; }
-  .chip.recent-chip:hover { background: #dde3ff; }
-  .chip.popular-chip { background: #fff0f5; color: #e91e8c; border: 1px solid #ffd6e8; }
-  .chip.popular-chip:hover { background: #ffe0ed; }
+  .chip:hover { background: #e2e8f0; transform: translateY(-1px); }
+  .chip.recent-chip { background: #eef2ff; color: #4f46e5; border-color: #c7d2fe; padding-right: 6px; }
+  .chip.recent-chip:hover { background: #e0e7ff; }
+  .chip-remove { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border:none; background:rgba(79,70,229,0.12); color:#4f46e5; border-radius:50%; padding:0; margin-left:2px; cursor:pointer; }
+  .chip-remove:hover { background:#4f46e5; color:#fff; }
+  .section-header-row { display:flex; align-items:center; justify-content:space-between; padding-right:6px; }
+  .recent-clear-btn { background:none; border:none; font-family:inherit; font-size:10.5px; font-weight:700; color:#e11d48; cursor:pointer; padding:2px 6px; border-radius:4px; }
+  .recent-clear-btn:hover { background:#fff1f2; }
+  .in-cat-tag { color:#7c3aed; font-weight:700; }
+  .chip.popular-chip { background: #fdf2f8; color: #db2777; border-color: #fbcfe8; }
+  .chip.popular-chip:hover { background: #fce7f3; }
 
-  .divider { height: 1px; background: #f0f0f0; margin: 4px 0; }
+  .divider { height: 1px; background: #f1f5f9; margin: 5px 0; }
 
   .did-you-mean-btn {
     display: flex;
     align-items: center;
     gap: 6px;
     width: 100%;
-    padding: 9px 12px;
-    border: 1.5px dashed #d0d0e0;
-    background: transparent;
-    border-radius: 10px;
+    padding: 8px 10px;
+    border: 1px solid #c4b5fd;
+    background: linear-gradient(135deg, #f5f3ff, #fdf2f8);
+    border-radius: 4px;
     font-family: inherit;
-    font-size: 13.5px;
+    font-size: 12.5px;
     cursor: pointer;
-    margin-bottom: 4px;
-    transition: background 0.13s, border-color 0.13s;
-    color: #1a1a2e;
+    margin-bottom: 6px;
+    transition: filter 0.13s;
+    color: #0f172a;
+    text-align: left;
   }
 
-  .did-you-mean-btn:hover { background: #f8f8ff; border-color: #9999cc; }
-  .did-you-mean-label { color: #9e9e9e; font-size: 12px; }
-  .did-you-mean-word { font-weight: 600; color: #4a6cf7; }
+  .did-you-mean-btn:hover,
+  .did-you-mean-btn.active { filter: brightness(0.97); }
+  .did-you-mean-label { color: #64748b; font-size: 12px; }
+  .did-you-mean-word { font-weight: 700; color: #7c3aed; }
 
-  .loading-row {
+  .sd-skel-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 12px 10px;
-    color: #9e9e9e;
-    font-size: 13px;
+    gap: 10px;
+    padding: 7px 8px;
+  }
+
+  .sd-skel {
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+    background-size: 200% 100%;
+    animation: sdShimmer 1.3s ease-in-out infinite;
+    border-radius: 5px;
   }
 
   .product-card {
@@ -233,23 +307,25 @@ const styles = `
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 8px 10px;
+    padding: 7px 8px;
     border: none;
     background: transparent;
     text-align: left;
     cursor: pointer;
-    border-radius: 10px;
+    border-radius: 4px;
     font-family: inherit;
-    transition: background 0.13s;
+    transition: background 0.12s;
   }
 
-  .product-card:hover { background: #f5f5f7; }
+  .product-card:hover,
+  .product-card.active { background: #f8fafc; }
 
   .product-thumb {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
-    background: #f0f0f5;
+    width: 42px;
+    height: 42px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -257,25 +333,54 @@ const styles = `
     overflow: hidden;
   }
 
-  .product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .product-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 
-  .product-name { font-size: 13.5px; font-weight: 600; color: #1a1a2e; margin: 0 0 2px; letter-spacing: -0.01em; }
-  .product-brand { font-size: 11.5px; color: #9e9e9e; margin: 0; }
-  .products-grid { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+  .product-info { flex: 1; min-width: 0; }
+  .product-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0f172a;
+    margin: 0 0 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .product-brand { font-size: 11px; color: #64748b; margin: 0; }
+  .product-price-wrap { text-align: right; flex-shrink: 0; }
+  .product-price { font-size: 12.5px; font-weight: 800; color: #e11d48; display: block; }
+  .product-off { font-size: 10px; font-weight: 700; color: #059669; display: block; }
+  .products-grid { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+
+  .search-empty-hint {
+    padding: 18px 12px;
+    text-align: center;
+    color: #64748b;
+    font-size: 12.5px;
+  }
 
   .search-dropdown mark {
-    background: #fff3cd;
+    background: #fef08a;
     color: inherit;
     padding: 0 2px;
     border-radius: 2px;
   }
 `;
 
+const formatPrice = (n) =>
+  Number(n || 0).toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  });
+
 const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
   const context = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
-  const inputRef = externalInputRef || React.useRef(null);
+  const internalRef = useRef(null);
+  const inputRef = externalInputRef || internalRef;
+  const suppressOpenRef = useRef(false);
+  const suppressTimerRef = useRef(null);
 
   const {
     wrapperRef,
@@ -283,6 +388,7 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
     loading,
     suggestionsLoading,
     suggestions,
+    inCategorySuggestions,
     recentKeywords,
     topSearches,
     trending,
@@ -295,19 +401,25 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
     isDropdownOpen,
     activeIndex,
     onQueryChange,
+    syncQueryFromUrl,
     onFocus,
-    executeSearch,
     onKeyDown,
     clearSearch,
+    removeRecentSearch,
+    clearRecentSearches,
     openDropdown,
     onClose,
   } = useSearch();
 
+  // Keep query text synced from URL WITHOUT re-opening the dropdown
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const q = params.get("query") || "";
-    if (q) onQueryChange(q);
-  }, [location.search]);
+    syncQueryFromUrl(q);
+    onClose();
+    inputRef.current?.blur?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (context?.openSearchPanel) {
@@ -315,123 +427,105 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
     }
   }, [context?.openSearchPanel, inputRef]);
 
-  const handleSearch = async (query = search) => {
+  useEffect(() => {
+    return () => {
+      clearTimeout(suppressTimerRef.current);
+    };
+  }, []);
+
+  const closeAll = () => {
+    suppressOpenRef.current = true;
+    clearTimeout(suppressTimerRef.current);
+    suppressTimerRef.current = setTimeout(() => {
+      suppressOpenRef.current = false;
+    }, 250);
+
+    onClose();
+    inputRef.current?.blur?.();
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement &&
+      wrapperRef.current?.contains(document.activeElement)
+    ) {
+      document.activeElement.blur?.();
+    }
+    onSearchComplete?.();
+    context?.setOpenSearchPanel?.(false);
+  };
+
+  const handleInputFocus = () => {
+    if (suppressOpenRef.current) return;
+    onFocus();
+  };
+
+  const navigateToQuery = (query, catId = "") => {
     const trimmed = String(query || "").trim();
-    console.log("🔍 [SEARCH] handleSearch called with:", trimmed);
-    
     if (!trimmed) {
       context?.alertBox?.("error", "Please type something to search");
       return;
     }
-
-    // ✅ Step 1: Close dropdown first
-    console.log("🔴 [SEARCH] Step 1: Closing dropdown");
-    onClose();
-    
-    // ✅ Step 2: Close modal if callback provided
-    if (onSearchComplete) {
-      console.log("🔴 [SEARCH] Step 2: Calling onSearchComplete to close modal");
-      onSearchComplete();
-    }
-    
-    // ✅ Step 3: Close search panel context
-    if (context?.setOpenSearchPanel) {
-      console.log("🔴 [SEARCH] Step 3: Closing search panel");
-      context.setOpenSearchPanel(false);
-    }
-    
-    // ✅ Step 4: Clear search input
-    console.log("🔴 [SEARCH] Step 4: Clearing search");
-    clearSearch();
-    
-    // ✅ Step 5: Navigate
-    console.log("🚀 [SEARCH] Step 5: Navigating to search results");
-    navigate(`/search?query=${encodeURIComponent(trimmed)}&page=1`);
+    syncQueryFromUrl(trimmed);
+    closeAll();
+    const catParam = catId ? `&catId=${encodeURIComponent(catId)}` : "";
+    navigate(`/search?query=${encodeURIComponent(trimmed)}${catParam}&page=1`);
   };
 
-  // ✅ Helper function to handle suggestion clicks
+  const handleSearch = (query = search) => navigateToQuery(query);
+
   const handleSuggestionClick = (e, query) => {
     e.stopPropagation();
     e.preventDefault();
-    console.log("👆 [SEARCH] Suggestion clicked:", query);
-    
-    // ✅ Step 1: Close dropdown
-    console.log("🔴 [SEARCH] Step 1: Closing dropdown");
-    onClose();
-    
-    // ✅ Step 2: Close modal
-    if (onSearchComplete) {
-      console.log("🔴 [SEARCH] Step 2: Calling onSearchComplete");
-      onSearchComplete();
-    }
-    
-    // ✅ Step 3: Close search panel
-    if (context?.setOpenSearchPanel) {
-      console.log("🔴 [SEARCH] Step 3: Closing search panel");
-      context.setOpenSearchPanel(false);
-    }
-    
-    // ✅ Step 4: Clear search
-    console.log("🔴 [SEARCH] Step 4: Clearing search");
-    clearSearch();
-    
-    // ✅ Step 5: Navigate
-    const url = `/search?query=${encodeURIComponent(query)}&page=1`;
-    console.log("🚀 [SEARCH] Step 5: Navigating to:", url);
-    navigate(url);
+    navigateToQuery(query);
   };
 
+  const handleProductClick = (e, product) => {
+    e.stopPropagation();
+    e.preventDefault();
+    closeAll();
+    if (product?._id) {
+      navigate(`/product/${product._id}`, { state: { product } });
+    } else {
+      navigateToQuery(product?.name || search);
+    }
+  };
+
+  const selectableItems = useMemo(() => {
+    const items = [];
+    if (didYouMean && didYouMean !== search.trim().toLowerCase()) {
+      items.push({ type: "query", value: didYouMean });
+    }
+    (inCategorySuggestions || []).forEach((c) =>
+      items.push({ type: "inCategory", value: c.query, catId: c.catId, label: c.label }),
+    );
+    suggestions.forEach((s) => items.push({ type: "query", value: s }));
+    products.slice(0, 6).forEach((p) => items.push({ type: "product", product: p, value: p.name }));
+    return items;
+  }, [didYouMean, inCategorySuggestions, search, suggestions, products]);
+
   const handleKeyDown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeAll();
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
-      const trimmed = search.trim();
-      if (trimmed) {
-        console.log("⌨️ [SEARCH] Enter pressed with query:", trimmed);
-        
-        // ✅ Step 1: Close dropdown
-        console.log("🔴 [SEARCH] Step 1: Closing dropdown");
-        onClose();
-        
-        // ✅ Step 2: Close modal
-        if (onSearchComplete) {
-          console.log("🔴 [SEARCH] Step 2: Calling onSearchComplete");
-          onSearchComplete();
+      if (isDropdownOpen && activeIndex >= 0 && selectableItems[activeIndex]) {
+        const picked = selectableItems[activeIndex];
+        if (picked.type === "product" && picked.product?._id) {
+          closeAll();
+          navigate(`/product/${picked.product._id}`, { state: { product: picked.product } });
+          return;
         }
-        
-        // ✅ Step 3: Close search panel
-        if (context?.setOpenSearchPanel) {
-          console.log("🔴 [SEARCH] Step 3: Closing search panel");
-          context.setOpenSearchPanel(false);
-        }
-        
-        // ✅ Step 4: Clear search
-        console.log("🔴 [SEARCH] Step 4: Clearing search");
-        clearSearch();
-        
-        // ✅ Step 5: Navigate
-        const url = `/search?query=${encodeURIComponent(trimmed)}&page=1`;
-        console.log("🚀 [SEARCH] Step 5: Navigating to:", url);
-        navigate(url);
+        navigateToQuery(picked.value, picked.catId || "");
+        return;
+      }
+      if (search.trim()) {
+        navigateToQuery(search);
       }
       return;
     }
-    // Call the original onKeyDown for other keys (arrow keys, escape, etc.)
     onKeyDown(e);
-  };
-
-  const onSelectSuggestion = async (value) => {
-    console.log("👆 Suggestion clicked:", value);
-    
-    // ✅ Close modal/dropdown IMMEDIATELY before any async operations
-    context?.setOpenSearchPanel?.(false);
-    if (onSearchComplete) {
-      onSearchComplete();
-    }
-    
-    // Then navigate
-    const url = `/search?query=${encodeURIComponent(value)}&page=1`;
-    console.log("🚀 Navigating to:", url);
-    navigate(url);
   };
 
   const isSearching = search.trim().length > 0;
@@ -440,18 +534,51 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
     ? popularBrands.map((b) => b.name || b)
     : topSearches.slice(6, 12);
 
+  const showCorrection =
+    isSearching &&
+    didYouMean &&
+    didYouMean.toLowerCase() !== search.trim().toLowerCase();
+
+  let cursor = 0;
+  const correctionIdx = showCorrection ? cursor++ : -1;
+  const inCatStartIdx = cursor;
+  cursor += (inCategorySuggestions || []).length;
+  const suggestionStartIdx = cursor;
+  cursor += suggestions.length;
+  const productStartIdx = cursor;
+
+  const hasResults =
+    showCorrection ||
+    (inCategorySuggestions || []).length > 0 ||
+    suggestions.length > 0 ||
+    brands.length > 0 ||
+    categories.length > 0 ||
+    products.length > 0;
+
   return (
     <div ref={wrapperRef} className="search-root search-wrapper">
       <style>{styles}</style>
 
-      <div className="search-box">
+      <form
+        className="search-box"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSearch();
+        }}
+      >
+        {suggestionsLoading && isSearching ? (
+          <CircularProgress size={15} sx={{ color: "#7c3aed", flexShrink: 0 }} />
+        ) : (
+          <IoSearch className="search-icon" aria-hidden="true" />
+        )}
         <input
           ref={inputRef}
           type="text"
+          enterKeyHint="search"
           placeholder="Search products, brands & more..."
           className="search-input"
           value={search}
-          onFocus={onFocus}
+          onFocus={handleInputFocus}
           onChange={(e) => onQueryChange(e.target.value)}
           onKeyDown={handleKeyDown}
           autoComplete="off"
@@ -460,53 +587,126 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
           aria-autocomplete="list"
         />
         {isSearching && (
-          <button className="clear-btn" onClick={() => { clearSearch(); openDropdown(); inputRef.current?.focus(); }} aria-label="Clear">
+          <button
+            type="button"
+            className="clear-btn"
+            onClick={() => {
+              suppressOpenRef.current = false;
+              clearSearch();
+              openDropdown();
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear"
+          >
             <IoClose style={{ fontSize: 16 }} />
           </button>
         )}
-        <button className="search-btn" onClick={() => handleSearch()} aria-label="Search">
+        <button
+          type="submit"
+          className="search-btn"
+          aria-label="Search"
+        >
           {loading ? (
-            <CircularProgress size={18} />
+            <CircularProgress size={14} sx={{ color: "#fff" }} />
           ) : (
-            <IoSearch style={{ fontSize: 17 }} />
+            <>
+              <IoSearch style={{ fontSize: 14 }} />
+              <span>Search</span>
+            </>
           )}
         </button>
-      </div>
+      </form>
 
       {isDropdownOpen && (
         <div className="search-dropdown" role="listbox">
-          <div className="dropdown-scroll">
-            {suggestionsLoading && isSearching && (
-              <div className="loading-row">
-                <CircularProgress size={16} />
-                Searching...
-              </div>
-            )}
+          {suggestionsLoading && isSearching && (
+            <div className="search-loading-bar" aria-hidden="true" />
+          )}
 
+          <div className="dropdown-scroll">
             {isSearching ? (
               <>
-                {didYouMean && didYouMean !== search.trim().toLowerCase() && (
-                  <button 
-                    className="did-you-mean-btn" 
+                {suggestionsLoading && !hasResults && (
+                  <div style={{ padding: "4px 2px" }}>
+                    {[1, 2, 3].map((i) => (
+                      <div className="sd-skel-row" key={`s-${i}`}>
+                        <div className="sd-skel" style={{ width: 26, height: 26, borderRadius: 4 }} />
+                        <div className="sd-skel" style={{ height: 12, width: `${55 + i * 10}%` }} />
+                      </div>
+                    ))}
+                    <div className="divider" />
+                    {[1, 2].map((i) => (
+                      <div className="sd-skel-row" key={`p-${i}`}>
+                        <div className="sd-skel" style={{ width: 42, height: 42, borderRadius: 4 }} />
+                        <div style={{ flex: 1 }}>
+                          <div className="sd-skel" style={{ height: 12, width: "75%", marginBottom: 6 }} />
+                          <div className="sd-skel" style={{ height: 10, width: "35%" }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {showCorrection && (
+                  <button
+                    type="button"
+                    className={`did-you-mean-btn${activeIndex === correctionIdx ? " active" : ""}`}
                     onMouseDown={(e) => handleSuggestionClick(e, didYouMean)}
                   >
-                    <IoSparklesOutline />
-                    <span className="did-you-mean-label">Did you mean</span>
-                    <span className="did-you-mean-word">{didYouMean}</span>
+                    <IoSparklesOutline style={{ color: "#7c3aed", flexShrink: 0 }} />
+                    <span className="did-you-mean-label">Showing matches for</span>
+                    <span className="did-you-mean-word">"{didYouMean}"</span>
                   </button>
+                )}
+
+                {(inCategorySuggestions || []).length > 0 && (
+                  <>
+                    <div className="section-label">
+                      <IoStorefrontOutline /> Search in Category
+                    </div>
+                    <ul className="suggestion-list">
+                      {inCategorySuggestions.map((item, idx) => (
+                        <li key={`${item.query}-${item.catName}`}>
+                          <button
+                            type="button"
+                            className={activeIndex === inCatStartIdx + idx ? "active" : ""}
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              navigateToQuery(item.query, item.catId || "");
+                            }}
+                          >
+                            <span className="sugg-icon category-icon">
+                              <IoStorefrontOutline style={{ fontSize: 12 }} />
+                            </span>
+                            <span>
+                              <strong>{item.query}</strong> in{" "}
+                              <span className="in-cat-tag">{item.catName}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="divider" />
+                  </>
                 )}
 
                 {suggestions.length > 0 && (
                   <>
-                    <div className="section-label"><IoSearch /> Suggestions</div>
+                    <div className="section-label">
+                      <IoSearch /> Related Searches
+                    </div>
                     <ul className="suggestion-list">
                       {suggestions.map((item, idx) => (
                         <li key={item}>
                           <button
-                            className={activeIndex === idx ? "active" : ""}
+                            type="button"
+                            className={activeIndex === suggestionStartIdx + idx ? "active" : ""}
                             onMouseDown={(e) => handleSuggestionClick(e, item)}
                           >
-                            <span className="sugg-icon"><IoSearch style={{ fontSize: 13 }} /></span>
+                            <span className="sugg-icon">
+                              <IoSearch style={{ fontSize: 12 }} />
+                            </span>
                             <span>{item}</span>
                           </button>
                         </li>
@@ -518,13 +718,24 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
                 {brands.length > 0 && (
                   <>
                     <div className="divider" />
-                    <div className="section-label"><IoPricetagOutline /> Brands</div>
+                    <div className="section-label">
+                      <IoPricetagOutline /> Brands
+                    </div>
                     <ul className="suggestion-list">
                       {brands.slice(0, 5).map((brand) => (
                         <li key={brand.name}>
-                          <button onMouseDown={(e) => handleSuggestionClick(e, brand.name)}>
-                            <span className="sugg-icon brand-icon"><IoPricetagOutline style={{ fontSize: 13 }} /></span>
-                            <span dangerouslySetInnerHTML={{ __html: brand.highlightedName || brand.name }} />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => handleSuggestionClick(e, brand.name)}
+                          >
+                            <span className="sugg-icon brand-icon">
+                              <IoPricetagOutline style={{ fontSize: 12 }} />
+                            </span>
+                            <span
+                              dangerouslySetInnerHTML={{
+                                __html: brand.highlightedName || brand.name,
+                              }}
+                            />
                           </button>
                         </li>
                       ))}
@@ -535,13 +746,24 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
                 {categories.length > 0 && (
                   <>
                     <div className="divider" />
-                    <div className="section-label"><IoStorefrontOutline /> Categories</div>
+                    <div className="section-label">
+                      <IoStorefrontOutline /> Categories
+                    </div>
                     <ul className="suggestion-list">
                       {categories.slice(0, 5).map((cat) => (
                         <li key={cat._id || cat.name}>
-                          <button onMouseDown={(e) => handleSuggestionClick(e, cat.name)}>
-                            <span className="sugg-icon category-icon"><IoStorefrontOutline style={{ fontSize: 13 }} /></span>
-                            <span dangerouslySetInnerHTML={{ __html: cat.highlightedName || cat.name }} />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => handleSuggestionClick(e, cat.name)}
+                          >
+                            <span className="sugg-icon category-icon">
+                              <IoStorefrontOutline style={{ fontSize: 12 }} />
+                            </span>
+                            <span
+                              dangerouslySetInnerHTML={{
+                                __html: cat.highlightedName || cat.name,
+                              }}
+                            />
                           </button>
                         </li>
                       ))}
@@ -554,47 +776,103 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
                     <div className="divider" />
                     <div className="section-label">Products</div>
                     <div className="products-grid">
-                      {products.slice(0, 6).map((product) => (
+                      {products.slice(0, 6).map((product, idx) => (
                         <button
+                          type="button"
                           key={product?._id || product?.name}
-                          className="product-card"
-                          onMouseDown={(e) => handleSuggestionClick(e, product?.name || "")}
+                          className={`product-card${activeIndex === productStartIdx + idx ? " active" : ""}`}
+                          onMouseDown={(e) => handleProductClick(e, product)}
                         >
                           <div className="product-thumb">
-                            {product?.image ? (
-                              <img src={product.image} alt="" />
+                            {product?.coverImage || product?.image ? (
+                              <img src={product.coverImage || product.image} alt="" />
                             ) : (
                               "🛍️"
                             )}
                           </div>
-                          <div>
+                          <div className="product-info">
                             <p
                               className="product-name"
-                              dangerouslySetInnerHTML={{ __html: product?.highlightedName || product?.name }}
+                              dangerouslySetInnerHTML={{
+                                __html: product?.highlightedName || product?.name,
+                              }}
                             />
                             {product?.brand && <p className="product-brand">{product.brand}</p>}
                           </div>
+                          {product?.price > 0 && (
+                            <div className="product-price-wrap">
+                              <span className="product-price">{formatPrice(product.price)}</span>
+                              {product?.discount > 0 && (
+                                <span className="product-off">{product.discount}% off</span>
+                              )}
+                            </div>
+                          )}
                         </button>
                       ))}
                     </div>
                   </>
+                )}
+
+                {!suggestionsLoading && !hasResults && (
+                  <div className="search-empty-hint">
+                    No instant matches for <strong>"{search}"</strong>. Press Enter to search full catalog.
+                  </div>
                 )}
               </>
             ) : (
               <>
                 {recentKeywords.length > 0 && (
                   <>
-                    <div className="section-label"><IoTimeOutline /> Recent</div>
+                    <div className="section-header-row">
+                      <div className="section-label">
+                        <IoTimeOutline /> Recent
+                      </div>
+                      <button
+                        type="button"
+                        className="recent-clear-btn"
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          clearRecentSearches();
+                        }}
+                      >
+                        Clear
+                      </button>
+                    </div>
                     <div className="chip-row">
                       {recentKeywords.map((item) => (
-                        <button 
-                          key={item} 
-                          className="chip recent-chip" 
-                          onMouseDown={(e) => handleSuggestionClick(e, item)}
-                        >
-                          <IoTimeOutline style={{ fontSize: 11 }} />
-                          {item}
-                        </button>
+                        <span key={item} className="chip recent-chip">
+                          <button
+                            type="button"
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                              background: "none",
+                              border: "none",
+                              color: "inherit",
+                              font: "inherit",
+                              padding: 0,
+                              cursor: "pointer",
+                            }}
+                            onMouseDown={(e) => handleSuggestionClick(e, item)}
+                          >
+                            <IoTimeOutline style={{ fontSize: 11 }} />
+                            {item}
+                          </button>
+                          <button
+                            type="button"
+                            className="chip-remove"
+                            aria-label={`Remove ${item}`}
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              removeRecentSearch(item);
+                            }}
+                          >
+                            <IoClose style={{ fontSize: 11 }} />
+                          </button>
+                        </span>
                       ))}
                     </div>
                     <div className="divider" />
@@ -603,13 +881,18 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
 
                 {displayTrending.length > 0 && (
                   <>
-                    <div className="section-label"><IoFlameOutline /> Trending</div>
+                    <div className="section-label">
+                      <IoFlameOutline /> Trending
+                    </div>
                     <ul className="suggestion-list">
                       {displayTrending.map((item) => (
                         <li key={item}>
-                          <button onMouseDown={(e) => handleSuggestionClick(e, item)}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => handleSuggestionClick(e, item)}
+                          >
                             <span className="sugg-icon trending-icon">
-                              <IoFlameOutline style={{ fontSize: 13 }} />
+                              <IoFlameOutline style={{ fontSize: 12 }} />
                             </span>
                             <span>{item}</span>
                           </button>
@@ -625,9 +908,10 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
                     <div className="section-label">Popular Categories</div>
                     <div className="chip-row">
                       {popularCategories.slice(0, 8).map((cat) => (
-                        <button 
-                          key={cat._id || cat.name} 
-                          className="chip" 
+                        <button
+                          type="button"
+                          key={cat._id || cat.name}
+                          className="chip"
                           onMouseDown={(e) => handleSuggestionClick(e, cat.name)}
                         >
                           {cat.name}
@@ -643,9 +927,10 @@ const Search = ({ onSearchComplete, inputRef: externalInputRef }) => {
                     <div className="section-label">Popular Brands</div>
                     <div className="chip-row">
                       {displayPopular.map((item) => (
-                        <button 
-                          key={item} 
-                          className="chip popular-chip" 
+                        <button
+                          type="button"
+                          key={item}
+                          className="chip popular-chip"
                           onMouseDown={(e) => handleSuggestionClick(e, item)}
                         >
                           {item}

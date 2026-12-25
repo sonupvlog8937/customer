@@ -1,496 +1,280 @@
-import React, { useEffect } from "react";
-import { Link } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  IoMailOutline,
+  IoCallOutline,
+  IoLocationOutline,
+  IoLogoWhatsapp,
+  IoCopyOutline,
+  IoCheckmark,
+  IoTimeOutline,
+  IoSendOutline,
+  IoLogoInstagram,
+  IoLogoFacebook,
+  IoLogoYoutube,
+  IoLogoLinkedin,
+  IoChatbubblesOutline,
+} from "react-icons/io5";
+import { FaXTwitter } from "react-icons/fa6";
+import { useAppContext } from "../../hooks/useAppContext";
 
-// ─── Contact Info ─────────────────────────────────────────────────
 const CONTACT_INFO = {
   email: "sonupvlog8937@gmail.com",
   phone: "+91 8969737537",
-  whatsapp: "+91 8969737537",
-  address: "Paibigha, Makhdumpur, Jehnabad, Bihar 804424, India",
-  website: "https://zeedaddy.in",
-  businessHours: "Mon - Sat: 9:00 AM - 6:00 PM",
+  whatsapp: "918969737537",
+  address: "Paibigha, Makhdumpur, Jehanabad, Bihar 804424, India",
+  hours: "Mon – Sat: 9:00 AM – 6:00 PM IST",
 };
 
-// ─── Social Links ─────────────────────────────────────────────────
 const SOCIAL_LINKS = [
-  {
-    icon: "instagram",
-    label: "Instagram",
-    url: "https://www.instagram.com/zeedaddy15?utm_source=qr&igsh=MXFvZnRyemk2bXJxNA==",
-    gradient: "linear-gradient(135deg, #f953c6, #b91d73)",
-    shadow: "rgba(249,83,198,0.35)",
-  },
-  {
-    icon: "facebook",
-    label: "Facebook",
-    url: "https://www.facebook.com/share/18omUEzwUR/",
-    gradient: "linear-gradient(135deg, #2193b0, #1565c0)",
-    shadow: "rgba(33,147,176,0.35)",
-  },
-  {
-    icon: "youtube",
-    label: "YouTube",
-    url: "https://www.youtube.com/@zeedaddy",
-    gradient: "linear-gradient(135deg, #ff416c, #c0392b)",
-    shadow: "rgba(255,65,108,0.35)",
-  },
-  {
-    icon: "x-twitter",      // Font Awesome 6 ka X icon
-    label: "X",
-    url: "https://x.com/zeedaddy15",
-    gradient: "linear-gradient(135deg, #000000, #333333)",
-    shadow: "rgba(0,0,0,0.35)",
-  },
-  {
-    icon: "linkedin-in",
-    label: "LinkedIn",
-    url: "https://www.linkedin.com/in/zee-daddy-046732392?utm_source=share_via&utm_content=profile&utm_medium=member_android",
-    gradient: "linear-gradient(135deg, #0077b5, #004c7f)",
-    shadow: "rgba(0,119,181,0.35)",
-  },
-  {
-    icon: "whatsapp",
-    label: "WA Channel",
-    url: "https://whatsapp.com/channel/0029Vb8db7hIXnlpJPX3hf43", // ← apna link daal do
-    gradient: "linear-gradient(135deg, #25d366, #128c7e)",
-    shadow: "rgba(37,211,102,0.35)",
-  },
+  { label: "Instagram", url: "https://www.instagram.com/zeedaddy15?utm_source=qr&igsh=MXFvZnRyemk2bXJxNA==", icon: <IoLogoInstagram size={20} />, bg: "linear-gradient(135deg, #f953c6, #b91d73)" },
+  { label: "Facebook", url: "https://www.facebook.com/share/18omUEzwUR/", icon: <IoLogoFacebook size={20} />, bg: "linear-gradient(135deg, #2193b0, #1565c0)" },
+  { label: "YouTube", url: "https://www.youtube.com/@zeedaddy", icon: <IoLogoYoutube size={20} />, bg: "linear-gradient(135deg, #ff416c, #c0392b)" },
+  { label: "X", url: "https://x.com/zeedaddy15", icon: <FaXTwitter size={17} />, bg: "linear-gradient(135deg, #000000, #334155)" },
+  { label: "LinkedIn", url: "https://www.linkedin.com/in/zee-daddy-046732392?utm_source=share_via&utm_content=profile&utm_medium=member_android", icon: <IoLogoLinkedin size={20} />, bg: "linear-gradient(135deg, #0077b5, #004c7f)" },
+  { label: "WA Channel", url: "https://whatsapp.com/channel/0029Vb8db7hIXnlpJPX3hf43", icon: <IoLogoWhatsapp size={20} />, bg: "linear-gradient(135deg, #25d366, #128c7e)" },
 ];
 
-// ─── Contact Card Component ──────────────────────────────────────
-const ContactCard = ({ icon, title, subtitle, onClick, delay = 0, gradient }) => {
-  return (
-    <div
-      className="contact-card"
-      onClick={onClick}
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div className="contact-icon" style={{ background: gradient || "linear-gradient(135deg, #FF6B00, #FF9500)" }}>
-        <i className={`fa-brands fa-${icon} fa-solid fa-${icon}`} />
-      </div>
-      <div className="contact-content">
-        <h3>{title}</h3>
-        <p>{subtitle}</p>
-      </div>
-      <i className="fas fa-chevron-right contact-arrow" />
-    </div>
-  );
+const TOPICS = ["Order Issue", "Return / Refund", "Payment Help", "Seller Support", "Other"];
+
+const isSupportOpenIST = () => {
+  try {
+    const now = new Date();
+    const istStr = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+    const ist = new Date(istStr);
+    const day = ist.getDay(); // 0 = Sun
+    const hr = ist.getHours();
+    return day >= 1 && day <= 6 && hr >= 9 && hr < 18;
+  } catch {
+    return true;
+  }
 };
 
-// ─── Social Button Component ──────────────────────────────────────
-const SocialButton = ({ icon, label, gradient, shadow, url, delay = 0 }) => {
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="social-button"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div
-        className="social-icon"
-        style={{ background: gradient, boxShadow: `0 6px 16px ${shadow}` }}
-      >
-        <i className={`fab fa-${icon}`} />
-      </div>
-      <span className="social-label">{label}</span>
-    </a>
-  );
-};
-
-// ─── Main Contact Component ──────────────────────────────────────
 const Contact = () => {
+  const context = useAppContext();
+  const [copiedKey, setCopiedKey] = useState("");
+  const [topic, setTopic] = useState("Order Issue");
+  const [orderId, setOrderId] = useState("");
+  const [message, setMessage] = useState("");
+
+  const isOpen = useMemo(() => isSupportOpenIST(), []);
+  const ticketRef = useMemo(() => `ZD-${String(Date.now()).slice(-6)}`, []);
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  const handleEmail = () => {
-    window.location.href = `mailto:${CONTACT_INFO.email}`;
+  const copyValue = async (key, val, label) => {
+    try {
+      await navigator.clipboard?.writeText(val);
+      setCopiedKey(key);
+      context?.alertBox?.("success", `${label} copied!`);
+      setTimeout(() => setCopiedKey(""), 2000);
+    } catch {
+      context?.alertBox?.("error", "Could not copy");
+    }
   };
 
-  const handlePhone = () => {
-    window.location.href = `tel:${CONTACT_INFO.phone}`;
+  const composeText = () =>
+    [
+      `Hi ZeeDaddy Support (${ticketRef})`,
+      `Topic: ${topic}`,
+      orderId.trim() ? `Order ID: ${orderId.trim()}` : "",
+      message.trim() ? `Message: ${message.trim()}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+  const sendWhatsApp = () => {
+    if (!message.trim()) {
+      context?.alertBox?.("error", "Please write a short message first");
+      return;
+    }
+    window.open(
+      `https://wa.me/${CONTACT_INFO.whatsapp}?text=${encodeURIComponent(composeText())}`,
+      "_blank",
+    );
   };
 
-  const handleWhatsApp = () => {
-    const message = "Hi Zeedaddy, I need support with...";
-    const whatsappNumber = CONTACT_INFO.whatsapp.replace(/[^0-9]/g, "");
-    const url = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
-    window.open(url, "_blank");
-  };
-
-  const handleWebsite = () => {
-    window.open(CONTACT_INFO.website, "_blank");
-  };
-
-  const handleAddress = () => {
-    const addressEncoded = encodeURIComponent(CONTACT_INFO.address);
-    window.open(`https://www.google.com/maps/search/${addressEncoded}`, "_blank");
+  const sendEmail = () => {
+    if (!message.trim()) {
+      context?.alertBox?.("error", "Please write a short message first");
+      return;
+    }
+    const subject = encodeURIComponent(`[${ticketRef}] ${topic} — ZeeDaddy Support`);
+    const body = encodeURIComponent(composeText());
+    window.location.href = `mailto:${CONTACT_INFO.email}?subject=${subject}&body=${body}`;
   };
 
   return (
-    <>
-      <style>{contactStyles}</style>
-      <section className="contact-section">
-        {/* Background Effects */}
-        <div className="blob blob-1" />
-        <div className="blob blob-2" />
-        <div className="blob blob-3" />
-
-        <div className="contact-container">
-          {/* Breadcrumb */}
-          <div className="breadcrumb">
-            <Link to="/" className="breadcrumb-link">Home</Link>
-            <i className="fas fa-chevron-right breadcrumb-separator" />
-            <span className="breadcrumb-current">Contact & Support</span>
-          </div>
-
-          {/* Hero Section */}
-          <div className="hero-section">
-            <div className="logo-container">
-              <div className="logo-gradient">
-                <i className="fas fa-shopping-bag" />
-              </div>
+    <section className="zct-page">
+      <style>{CONTACT_STYLES}</style>
+      <div className="zct-container">
+        <div className="zct-hero">
+          <div className="zct-rainbow" />
+          <div className="zct-hero-body">
+            <div>
+              <span className={`zct-status ${isOpen ? "open" : "closed"}`}>
+                <span className="zct-dot" />
+                {isOpen ? "Support Team Online Now" : "Leave a Message — Replies at 9 AM IST"}
+              </span>
+              <h1>Contact ZeeDaddy Support</h1>
+              <p>Fast, friendly assistance for orders, refunds, payments, and seller queries.</p>
             </div>
-            <h1 className="hero-title">Zeedaddy</h1>
-            <p className="hero-subtitle">
-              We're here to help! Get in touch with us
-            </p>
-          </div>
-
-          {/* Contact Cards */}
-          <div className="contact-grid">
-            <ContactCard
-              icon="envelope"
-              title="Email Us"
-              subtitle={CONTACT_INFO.email}
-              onClick={handleEmail}
-              delay={100}
-            />
-            <ContactCard
-              icon="phone"
-              title="Call Us"
-              subtitle={CONTACT_INFO.phone}
-              onClick={handlePhone}
-              delay={200}
-            />
-            <ContactCard
-              icon="whatsapp"
-              title="WhatsApp"
-              subtitle={CONTACT_INFO.whatsapp}
-              onClick={handleWhatsApp}
-              delay={300}
-              gradient="linear-gradient(135deg, #25d366, #128c7e)"
-            />
-            <ContactCard
-              icon="globe"
-              title="Visit Website"
-              subtitle={CONTACT_INFO.website}
-              onClick={handleWebsite}
-              delay={400}
-              gradient="linear-gradient(135deg, #667eea, #764ba2)"
-            />
-            <ContactCard
-              icon="map-marker-alt"
-              title="Office Address"
-              subtitle={CONTACT_INFO.address}
-              onClick={handleAddress}
-              delay={500}
-              gradient="linear-gradient(135deg, #f7971e, #ffd200)"
-            />
-          </div>
-
-          {/* Social Media Section */}
-          <div className="section-header" style={{ animationDelay: "550ms" }}>
-            <i className="fas fa-share-nodes section-header-icon" />
-            <h2 className="section-title">Follow Us</h2>
-          </div>
-
-          <div className="social-grid">
-            {SOCIAL_LINKS.map((s, i) => (
-              <SocialButton
-                key={s.label}
-                icon={s.icon}
-                label={s.label}
-                gradient={s.gradient}
-                shadow={s.shadow}
-                url={s.url}
-                delay={600 + i * 80}
-              />
-            ))}
-          </div>
-
-          {/* Info Cards */}
-          <div className="info-cards">
-            <div className="info-card" style={{ animationDelay: "1100ms" }}>
-              <div className="info-header">
-                <i className="fas fa-clock" />
-                <h3>Business Hours</h3>
-              </div>
-              <p>{CONTACT_INFO.businessHours}</p>
-              <p className="info-subtext">Sunday: Closed</p>
-            </div>
-
-            <div className="info-card" style={{ animationDelay: "1200ms" }}>
-              <div className="info-header">
-                <i className="fas fa-info-circle" />
-                <h3>Quick Support</h3>
-              </div>
-              <p>
-                For urgent queries, WhatsApp us for instant support. We
-                typically respond within 30 minutes during business hours.
-              </p>
+            <div className="zct-hours-pill">
+              <IoTimeOutline size={15} /> {CONTACT_INFO.hours}
             </div>
           </div>
         </div>
-      </section>
-    </>
+
+        {/* 4 Direct Contact Cards */}
+        <div className="zct-cards">
+          {[
+            { key: "phone", label: "Call Us", value: CONTACT_INFO.phone, icon: <IoCallOutline size={22} />, bg: "#eef2ff", color: "#4338ca", href: `tel:${CONTACT_INFO.phone}` },
+            { key: "wa", label: "WhatsApp Chat", value: CONTACT_INFO.phone, icon: <IoLogoWhatsapp size={22} />, bg: "#ecfdf5", color: "#047857", href: `https://wa.me/${CONTACT_INFO.whatsapp}` },
+            { key: "email", label: "Email Support", value: CONTACT_INFO.email, icon: <IoMailOutline size={22} />, bg: "#fdf2f8", color: "#be185d", href: `mailto:${CONTACT_INFO.email}` },
+            { key: "addr", label: "Office Address", value: CONTACT_INFO.address, icon: <IoLocationOutline size={22} />, bg: "#fff7ed", color: "#c2410c", href: null },
+          ].map((c) => (
+            <div key={c.key} className="zct-card" style={{ "--cb": c.bg, "--cc": c.color }}>
+              <div className="zct-card-top">
+                <span className="zct-cico">{c.icon}</span>
+                <button
+                  type="button"
+                  className="zct-copy"
+                  onClick={() => copyValue(c.key, c.value, c.label)}
+                  title={`Copy ${c.label}`}
+                >
+                  {copiedKey === c.key ? <IoCheckmark size={14} /> : <IoCopyOutline size={14} />}
+                </button>
+              </div>
+              <h3>{c.label}</h3>
+              <p>{c.value}</p>
+              {c.href && (
+                <a href={c.href} target={c.key === "wa" ? "_blank" : undefined} rel="noreferrer" className="zct-action-link">
+                  Connect Now →
+                </a>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Interactive Quick Support Composer */}
+        <div className="zct-composer">
+          <div className="zct-comp-head">
+            <span className="zct-hico"><IoChatbubblesOutline size={20} /></span>
+            <div>
+              <h2>Send a Quick Support Message</h2>
+              <p>Ticket Ref: <strong>{ticketRef}</strong> — launches instantly in WhatsApp or Email</p>
+            </div>
+          </div>
+
+          <div className="zct-topics">
+            {TOPICS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`zct-topic ${topic === t ? "active" : ""}`}
+                onClick={() => setTopic(t)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
+          <div className="zct-form">
+            <input
+              type="text"
+              value={orderId}
+              onChange={(e) => setOrderId(e.target.value)}
+              placeholder="Optional Order ID (e.g. ZD-A1B2C3D4)"
+              className="zct-input"
+            />
+            <textarea
+              rows={4}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Describe how we can help you..."
+              className="zct-input"
+            />
+            <div className="zct-send-row">
+              <button type="button" className="zct-btn-wa" onClick={sendWhatsApp}>
+                <IoLogoWhatsapp size={17} /> Send via WhatsApp
+              </button>
+              <button type="button" className="zct-btn-mail" onClick={sendEmail}>
+                <IoSendOutline size={15} /> Send via Email
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Social Links */}
+        <div className="zct-socials-card">
+          <h3>Follow ZeeDaddy on Social</h3>
+          <div className="zct-socials">
+            {SOCIAL_LINKS.map((s) => (
+              <a
+                key={s.label}
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="zct-soc"
+              >
+                <span className="zct-soc-ico" style={{ background: s.bg }}>{s.icon}</span>
+                <span>{s.label}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 };
 
-// ─── Styles ───────────────────────────────────────────────────────
-const contactStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
-  @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css');
-
-  .contact-section {
-    min-height: 100vh;
-    background: #fafaf8;
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    position: relative;
-    overflow: hidden;
-    padding: 3rem 1rem;
-  }
-
-  /* Background Effects */
-  .blob {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(80px);
-    pointer-events: none;
-    z-index: 0;
-  }
-  .blob-1 {
-    width: 400px; height: 400px;
-    background: radial-gradient(circle, rgba(255,107,0,0.12) 0%, transparent 70%);
-    top: -100px; right: -100px;
-    animation: blobFloat 8s ease-in-out infinite alternate;
-  }
-  .blob-2 {
-    width: 350px; height: 350px;
-    background: radial-gradient(circle, rgba(255,149,0,0.1) 0%, transparent 70%);
-    bottom: -80px; left: -80px;
-    animation: blobFloat 10s ease-in-out infinite alternate-reverse;
-  }
-  .blob-3 {
-    width: 300px; height: 300px;
-    background: radial-gradient(circle, rgba(102,126,234,0.08) 0%, transparent 70%);
-    top: 50%; left: 50%;
-    transform: translate(-50%, -50%);
-    animation: blobFloat 12s ease-in-out infinite alternate;
-  }
-  @keyframes blobFloat {
-    from { transform: translate(0,0) scale(1); }
-    to   { transform: translate(30px,20px) scale(1.08); }
-  }
-
-  .contact-container {
-    max-width: 1200px;
-    margin: 0 auto;
-    position: relative;
-    z-index: 1;
-  }
-
-  /* Breadcrumb */
-  .breadcrumb {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 2rem;
-    font-size: 0.875rem;
-  }
-  .breadcrumb-link {
-    color: #6b7280;
-    text-decoration: none;
-    transition: color 0.2s;
-  }
-  .breadcrumb-link:hover { color: #FF6B00; }
-  .breadcrumb-separator { color: #d1d5db; font-size: 0.75rem; }
-  .breadcrumb-current { color: #111827; font-weight: 600; }
-
-  /* Hero */
-  .hero-section {
-    text-align: center;
-    margin-bottom: 3rem;
-    animation: fadeInUp 0.6s ease-out;
-  }
-  .logo-container { display: inline-flex; margin-bottom: 1.5rem; }
-  .logo-gradient {
-    width: 80px; height: 80px;
-    border-radius: 24px;
-    background: linear-gradient(135deg, #FF6B00, #FF9500);
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 12px 32px rgba(255,107,0,0.35);
-    animation: logoBounce 0.8s cubic-bezier(0.34,1.56,0.64,1) both;
-  }
-  .logo-gradient i { font-size: 36px; color: #fff; }
-  @keyframes logoBounce {
-    from { opacity: 0; transform: scale(0.5) rotate(-10deg); }
-    to   { opacity: 1; transform: scale(1) rotate(0deg); }
-  }
-  .hero-title {
-    font-size: 2.5rem; font-weight: 700;
-    color: #0f0f0f; letter-spacing: -0.03em;
-    margin: 0 0 0.75rem;
-  }
-  .hero-subtitle { font-size: 1rem; color: #6b7280; margin: 0; }
-
-  /* Contact Grid */
-  .contact-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1rem;
-    margin-bottom: 2.5rem;
-  }
-  .contact-card {
-    background: #ffffff;
-    border-radius: 16px; padding: 1.5rem;
-    display: flex; align-items: center; gap: 1rem;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    border: 1px solid rgba(0,0,0,0.05);
-    animation: fadeInUp 0.5s ease-out both;
-    text-decoration: none;
-  }
-  .contact-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(255,107,0,0.15);
-    border-color: rgba(255,107,0,0.2);
-  }
-  .contact-icon {
-    width: 56px; height: 56px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #FF6B00, #FF9500);
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
-  }
-  .contact-icon i { font-size: 24px; color: #fff; }
-  .contact-content { flex: 1; }
-  .contact-content h3 {
-    font-size: 1rem; font-weight: 600;
-    color: #111827; margin: 0 0 0.25rem;
-  }
-  .contact-content p { font-size: 0.875rem; color: #6b7280; margin: 0; }
-  .contact-arrow {
-    color: #d1d5db; font-size: 1rem;
-    transition: transform 0.3s ease;
-  }
-  .contact-card:hover .contact-arrow {
-    transform: translateX(4px);
-    color: #FF6B00;
-  }
-
-  /* Section Header */
-  .section-header {
-    display: flex; align-items: center; gap: 10px;
-    margin-bottom: 1.25rem;
-    animation: fadeInUp 0.5s ease-out both;
-  }
-  .section-header-icon { font-size: 1rem; color: #FF6B00; }
-  .section-title {
-    font-size: 1.125rem; font-weight: 600;
-    color: #111827; margin: 0;
-  }
-
-  /* Social Grid */
-  .social-grid {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 1rem;
-    margin-bottom: 2.5rem;
-  }
-  .social-button {
-    display: flex; flex-direction: column;
-    align-items: center; gap: 0.6rem;
-    background: #ffffff;
-    border-radius: 16px; padding: 1.25rem 0.5rem;
-    cursor: pointer; text-decoration: none;
-    border: 1px solid rgba(0,0,0,0.05);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    transition: all 0.3s ease;
-    animation: fadeInUp 0.5s ease-out both;
-  }
-  .social-button:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-  }
-  .social-icon {
-    width: 48px; height: 48px;
-    border-radius: 14px;
-    display: flex; align-items: center; justify-content: center;
-    transition: transform 0.3s ease;
-  }
-  .social-button:hover .social-icon { transform: scale(1.1); }
-  .social-icon i { font-size: 22px; color: #fff; }
-  .social-label {
-    font-size: 0.8rem; font-weight: 500;
-    color: #374151; text-align: center;
-  }
-
-  /* Info Cards */
-  .info-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1rem;
-  }
-  .info-card {
-    background: #ffffff;
-    border-radius: 16px; padding: 1.75rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    border: 1px solid rgba(0,0,0,0.05);
-    animation: fadeInUp 0.5s ease-out both;
-  }
-  .info-header {
-    display: flex; align-items: center; gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
-  .info-header i { font-size: 1.25rem; color: #FF6B00; }
-  .info-header h3 {
-    font-size: 1.125rem; font-weight: 600;
-    color: #111827; margin: 0;
-  }
-  .info-card p {
-    font-size: 0.9375rem; color: #6b7280;
-    line-height: 1.6; margin: 0 0 0.5rem;
-  }
-  .info-card p:last-child { margin-bottom: 0; }
-  .info-subtext {
-    font-size: 0.875rem !important;
-    color: #9ca3af !important;
-    margin-top: 0.5rem !important;
-  }
-
-  /* Animations */
-  @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(24px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-
-  /* Responsive */
-  @media (max-width: 1024px) {
-    .social-grid { grid-template-columns: repeat(3, 1fr); }
-  }
-  @media (max-width: 768px) {
-    .contact-section { padding: 2rem 1rem; }
-    .hero-title { font-size: 2rem; }
-    .contact-grid { grid-template-columns: 1fr; }
-    .info-cards { grid-template-columns: 1fr; }
-    .social-grid { grid-template-columns: repeat(3, 1fr); }
-  }
-  @media (max-width: 480px) {
-    .social-grid { grid-template-columns: repeat(2, 1fr); }
-  }
+const CONTACT_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+  .zct-page { min-height: calc(100vh - 80px); padding: 24px 0 60px; font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.08), transparent 36%), radial-gradient(circle at 88% 14%, rgba(99, 102, 241, 0.09), transparent 36%), #f8f7fc; }
+  .zct-page * { box-sizing: border-box; font-family: inherit; }
+  .zct-container { max-width: 1120px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 20px; }
+  .zct-hero { background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 10px 30px rgba(79, 70, 229, 0.08); }
+  .zct-rainbow { height: 4px; background: linear-gradient(90deg, #10b981, #06b6d4, #6366f1, #ec4899, #f97316); }
+  .zct-hero-body { padding: 26px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .zct-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-bottom: 10px; }
+  .zct-status.open { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .zct-status.closed { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+  .zct-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .zct-hero-body h1 { margin: 0 0 6px; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 800; color: #0f172a; }
+  .zct-hero-body p { margin: 0; font-size: 0.92rem; color: #64748b; }
+  .zct-hours-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 6px; background: #f5f3ff; color: #5b21b6; font-size: 12px; font-weight: 700; border: 1px solid #ddd6fe; }
+  .zct-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .zct-card { background: #fff; border-radius: 6px; padding: 18px; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); display: flex; flex-direction: column; gap: 6px; }
+  .zct-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .zct-cico { width: 42px; height: 42px; border-radius: 6px; background: var(--cb); color: var(--cc); display: flex; align-items: center; justify-content: center; }
+  .zct-copy { width: 30px; height: 30px; border-radius: 5px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zct-card h3 { margin: 0; font-size: 0.95rem; font-weight: 800; color: #0f172a; }
+  .zct-card p { margin: 0; font-size: 0.8rem; color: #64748b; line-height: 1.45; word-break: break-word; flex: 1; }
+  .zct-action-link { font-size: 12px; font-weight: 800; color: var(--cc); text-decoration: none; margin-top: 4px; }
+  .zct-composer { background: #fff; border-radius: 6px; padding: 24px; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05); }
+  .zct-comp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .zct-hico { width: 40px; height: 40px; border-radius: 6px; background: linear-gradient(135deg, #6366f1, #ec4899); color: #fff; display: flex; align-items: center; justify-content: center; }
+  .zct-comp-head h2 { margin: 0; font-size: 1.1rem; font-weight: 800; color: #0f172a; }
+  .zct-comp-head p { margin: 2px 0 0; font-size: 12px; color: #64748b; }
+  .zct-topics { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+  .zct-topic { padding: 6px 13px; border-radius: 999px; border: 1.5px solid #e2e8f0; background: #f8fafc; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .zct-topic.active { background: linear-gradient(135deg, #6366f1, #ec4899); border-color: transparent; color: #fff; }
+  .zct-form { display: flex; flex-direction: column; gap: 12px; }
+  .zct-input { width: 100%; padding: 11px 13px; border-radius: 6px; border: 1.5px solid #e2e8f0; background: #f8fafc; font-size: 13px; color: #0f172a; outline: none; }
+  .zct-input:focus { border-color: #6366f1; background: #fff; }
+  .zct-send-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .zct-btn-wa, .zct-btn-mail { height: 42px; padding: 0 20px; border: none; border-radius: 6px; color: #fff; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .zct-btn-wa { background: linear-gradient(135deg, #10b981, #059669); }
+  .zct-btn-mail { background: linear-gradient(135deg, #4f46e5, #7c3aed); }
+  .zct-socials-card { background: #fff; border-radius: 6px; padding: 20px; border: 1px solid rgba(15, 23, 42, 0.06); text-align: center; }
+  .zct-socials-card h3 { margin: 0 0 14px; font-size: 1rem; font-weight: 800; color: #0f172a; }
+  .zct-socials { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+  .zct-soc { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #334155; font-size: 11.5px; font-weight: 700; }
+  .zct-soc-ico { width: 46px; height: 46px; border-radius: 6px; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14); transition: transform 0.18s ease; }
+  .zct-soc:hover .zct-soc-ico { transform: translateY(-3px) scale(1.06); }
+  @media (max-width: 900px) { .zct-cards { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .zct-cards { grid-template-columns: 1fr; } }
 `;
 
 export default Contact;

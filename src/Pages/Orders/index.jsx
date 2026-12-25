@@ -1,595 +1,586 @@
-import React, { useEffect, useState, useRef } from "react";
-import AccountSidebar from "../../components/AccountSidebar";
-import { fetchDataFromApi, postData, putData } from "../../utils/api";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import CircularProgress from "@mui/material/CircularProgress";
 import {
-  MdOutlineShoppingBag, MdLocalShipping, MdCheckCircle,
-  MdPending, MdCancel, MdKeyboardArrowDown, MdKeyboardArrowUp,
-  MdLocationOn, MdPhone, MdEmail, MdCalendarToday, MdReceipt,
-} from "react-icons/md";
-import { FaBoxOpen } from "react-icons/fa6";
+  IoBagCheckOutline,
+  IoSearch,
+  IoClose,
+  IoCopyOutline,
+  IoCheckmark,
+  IoChevronDown,
+  IoChevronUp,
+  IoLocationOutline,
+  IoCallOutline,
+  IoCardOutline,
+  IoCalendarOutline,
+  IoSparkles,
+  IoRefreshOutline,
+  IoCloseCircleOutline,
+  IoCubeOutline,
+  IoArrowForward,
+} from "react-icons/io5";
+import AccountSidebar from "../../components/AccountSidebar";
+import { useAppContext } from "../../hooks/useAppContext";
+import { fetchDataFromApi, postData, putData } from "../../utils/api";
+import { triggerArrivalHaptics, triggerErrorHaptics } from "../../utils/orderFeedback";
 
-/* ─── CSS ─── */
-const CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap');
+const STATUS_FILTERS = ["all", "pending", "confirmed", "shipped", "delivered", "cancelled"];
 
-  .ord-root * { box-sizing: border-box; }
-  .ord-root { font-family: 'DM Sans', sans-serif; }
-
-  .ord-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 22px 28px 20px; border-bottom: 1px solid #f0f0f5;
-  }
-  .ord-header-left h2 {
-    font-family: 'Sora', sans-serif; font-size: 20px; font-weight: 800;
-    color: #0a0a0f; margin: 0 0 2px; letter-spacing: -0.02em;
-  }
-  .ord-header-left p { font-size: 13px; color: #9ca3af; margin: 0; font-weight: 500; }
-  .ord-header-left span { color: #E8362A; font-weight: 700; }
-
-  .ord-card {
-    background: #fff; border: 1px solid #eef0f6; border-radius: 16px;
-    margin: 16px 20px; overflow: hidden; transition: box-shadow 0.2s ease;
-  }
-  .ord-card:hover { box-shadow: 0 4px 24px rgba(0,0,0,0.07); }
-
-  .ord-card-top {
-    display: flex; align-items: center; gap: 14px; padding: 16px 20px;
-    cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
-    transition: background 0.15s;
-  }
-  .ord-card-top:hover { background: #fafafa; }
-
-  .ord-index {
-    width: 36px; height: 36px; border-radius: 10px; background: #f3f4f6;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 13px; font-weight: 800; color: #374151; flex-shrink: 0;
-    font-family: 'Sora', sans-serif;
-  }
-
-  .ord-summary { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
-
-  .ord-id-block { display: flex; flex-direction: column; gap: 1px; min-width: 100px; }
-  .ord-id-label { font-size: 10px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.07em; }
-  .ord-id-value { font-size: 12px; font-weight: 700; color: #6366f1; font-family: 'Sora', sans-serif; }
-
-  .ord-date { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #6b7280; font-weight: 500; }
-  .ord-amt { font-size: 15px; font-weight: 800; color: #0a0a0f; font-family: 'Sora', sans-serif; white-space: nowrap; }
-
-  .ord-chevron {
-    width: 32px; height: 32px; border-radius: 8px; background: #f3f4f6;
-    display: flex; align-items: center; justify-content: center;
-    color: #6b7280; transition: all 0.2s; flex-shrink: 0;
-  }
-  .ord-chevron.open { background: #0a0a0f; color: #fff; }
-
-  .ord-panel { border-top: 1px solid #f0f0f5; animation: ord-open 0.22s ease both; }
-  @keyframes ord-open { from { opacity:0; transform:translateY(-6px) } to { opacity:1; transform:translateY(0) } }
-
-  /* Timeline */
-  .ord-track { padding: 20px 24px; background: #fafafa; border-bottom: 1px solid #f0f0f5; }
-  .ord-track-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 18px; }
-  .ord-timeline { display: flex; align-items: flex-start; position: relative; }
-  .ord-step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 7px; position: relative; }
-  .ord-step:not(:last-child)::after {
-    content: ''; position: absolute; top: 15px; left: 55%; width: 90%; height: 2px;
-    background: #e5e7eb; z-index: 0;
-  }
-  .ord-step.done:not(:last-child)::after { background: #16a34a; }
-  .ord-step.active:not(:last-child)::after { background: linear-gradient(90deg,#16a34a,#e5e7eb); }
-  .ord-step-icon {
-    width: 30px; height: 30px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    background: #e5e7eb; color: #9ca3af; z-index: 1; position: relative; transition: all 0.2s;
-  }
-  .ord-step.done .ord-step-icon { background: #dcfce7; color: #16a34a; }
-  .ord-step.active .ord-step-icon { background: #0a0a0f; color: #fff; box-shadow: 0 0 0 4px rgba(10,10,15,0.1); }
-  .ord-step.cancelled .ord-step-icon { background: #fee2e2; color: #dc2626; }
-  .ord-step-label { font-size: 10px; font-weight: 600; color: #9ca3af; text-align: center; line-height: 1.3; }
-  .ord-step.done .ord-step-label { color: #16a34a; }
-  .ord-step.active .ord-step-label { color: #0a0a0f; font-weight: 700; }
-  .ord-step.cancelled .ord-step-label { color: #dc2626; }
-
-  /* Info */
-  .ord-info-grid { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #f0f0f5; }
-  @media(max-width:640px){ .ord-info-grid { grid-template-columns: 1fr; } }
-  .ord-info-block { padding: 16px 24px; border-right: 1px solid #f0f0f5; display: flex; flex-direction: column; gap: 3px; }
-  .ord-info-block:last-child { border-right: none; }
-  .ord-info-label { font-size: 10px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
-  .ord-info-val { font-size: 13px; font-weight: 600; color: #1a1a1a; line-height: 1.5; }
-  .ord-info-val.sm { font-size: 12px; color: #6b7280; font-weight: 500; }
-  .ord-badge-cod { display: inline-flex; align-items: center; gap: 4px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; }
-  .ord-badge-paid { display: inline-flex; align-items: center; gap: 4px; background: #d1fae5; color: #065f46; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; }
-
-  /* Products */
-  .ord-products { padding: 20px 24px; }
-  .ord-products-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
-  .ord-products-count { background: #f3f4f6; color: #374151; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; }
-
-  .ord-product-item { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #f7f7fb; }
-  .ord-product-item:last-child { border-bottom: none; padding-bottom: 0; }
-  .ord-product-img { width: 58px; height: 58px; border-radius: 10px; object-fit: cover; flex-shrink: 0; border: 1px solid #eef0f6; }
-  .ord-product-placeholder { width: 58px; height: 58px; border-radius: 10px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #9ca3af; }
-  .ord-product-info { flex: 1; min-width: 0; }
-  .ord-product-name { font-size: 13px; font-weight: 600; color: #1a1a1a; line-height: 1.4; margin-bottom: 5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .ord-meta-row { display: flex; flex-wrap: wrap; gap: 5px; }
-  .ord-meta-pill { font-size: 10.5px; font-weight: 600; color: #6b7280; background: #f3f4f6; padding: 2px 8px; border-radius: 5px; }
-  .ord-product-right { text-align: right; flex-shrink: 0; }
-  .ord-product-total { font-size: 14px; font-weight: 800; color: #0a0a0f; font-family: 'Sora', sans-serif; }
-  .ord-product-unit { font-size: 11px; color: #9ca3af; font-weight: 500; margin-top: 2px; }
-
-  /* Empty */
-  .ord-empty { display: flex; flex-direction: column; align-items: center; padding: 60px 24px; text-align: center; gap: 10px; }
-  .ord-empty h3 { font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 700; color: #374151; margin: 0; }
-  .ord-empty p { font-size: 13px; color: #9ca3af; margin: 0; }
-
-  .ord-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:14px; flex-wrap:wrap; }
-  .ord-action-btn { border:none; border-radius:10px; padding:9px 14px; font-size:12px; font-weight:700; cursor:pointer; }
-  .ord-action-btn.return { background:#111827; color:#fff; }
-  .ord-action-btn.return:hover { background:#1f2937; }
-  .ord-action-btn.disabled { background:#e5e7eb; color:#6b7280; cursor:not-allowed; }
-  .ord-return-note { font-size:11px; color:#6b7280; margin-top:10px; text-align:right; }
-
-  .ord-pagination { display: flex; justify-content: center; padding: 20px 24px 24px; }
-  .ord-loading-spinner {
-    width: 24px; height: 24px; border: 3px solid #f3f4f6;
-    border-top: 3px solid #E8362A; border-radius: 50%;
-    animation: ord-spin 0.8s linear infinite;
-  }
-  @keyframes ord-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-  .ord-loading-container {
-    display: flex; align-items: center; justify-content: center;
-    gap: 10px; padding: 24px; font-size: 13px; color: #6b7280; font-weight: 600;
-  }
-`;
-
-/* ── Status ── */
-const STATUS_MAP = {
-  pending:            { color:"#92400e", bg:"#fef3c7", dot:"#f59e0b" },
-  confirmed:          { color:"#1d4ed8", bg:"#dbeafe", dot:"#3b82f6" },
-  processing:         { color:"#6d28d9", bg:"#ede9fe", dot:"#8b5cf6" },
-  shipped:            { color:"#0369a1", bg:"#e0f2fe", dot:"#0ea5e9" },
-  "out for delivery": { color:"#0369a1", bg:"#e0f2fe", dot:"#0ea5e9" },
-  delivered:          { color:"#065f46", bg:"#d1fae5", dot:"#16a34a" },
-  refunded:           { color:"#0f766e", bg:"#ccfbf1", dot:"#14b8a6" },
-  cancelled:          { color:"#991b1b", bg:"#fee2e2", dot:"#ef4444" },
-};
-const getStatus = (s) => STATUS_MAP[(s||"").toLowerCase()] || { color:"#374151", bg:"#f3f4f6", dot:"#9ca3af" };
-
-const StatusBadge = ({ status }) => {
-  const c = getStatus(status);
-  return (
-    <span style={{ display:"inline-flex", alignItems:"center", gap:5,
-      background:c.bg, color:c.color, fontSize:11, fontWeight:700,
-      padding:"4px 10px", borderRadius:20, whiteSpace:"nowrap" }}>
-      <span style={{ width:6, height:6, borderRadius:"50%", background:c.dot, flexShrink:0 }}/>
-      {status || "Unknown"}
-    </span>
-  );
+const STATUS_META = {
+  pending: { label: "Pending", bg: "#fffbeb", color: "#b45309", dot: "#f59e0b" },
+  confirmed: { label: "Confirmed", bg: "#eff6ff", color: "#1d4ed8", dot: "#3b82f6" },
+  shipped: { label: "Shipped", bg: "#f5f3ff", color: "#6d28d9", dot: "#8b5cf6" },
+  delivered: { label: "Delivered", bg: "#ecfdf5", color: "#047857", dot: "#10b981" },
+  cancelled: { label: "Cancelled", bg: "#fff1f2", color: "#be123c", dot: "#f43f5e" },
+  "return requested": { label: "Return Requested", bg: "#fff7ed", color: "#c2410c", dot: "#f97316" },
 };
 
-/* ── Timeline ── */
-const STEPS = ["pending","confirmed","processing","shipped","delivered"];
-const STEP_LABELS = { pending:"Pending", confirmed:"Confirmed", processing:"Processing", shipped:"Shipped", delivered:"Delivered" };
-const STEP_ICONS_MAP = {
-  pending:    <MdPending size={13}/>,
-  confirmed:  <MdCheckCircle size={13}/>,
-  processing: <MdOutlineShoppingBag size={13}/>,
-  shipped:    <MdLocalShipping size={13}/>,
-  delivered:  <MdCheckCircle size={13}/>,
-};
+const STEPS = [
+  { key: "pending", label: "Placed" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "shipped", label: "Shipped" },
+  { key: "delivered", label: "Delivered" },
+];
 
-const getStepState = (orderStatus, step) => {
-  const s = (orderStatus || "").toLowerCase();
-  if (s === "cancelled") return step === "pending" ? "cancelled" : "idle";
-  const si = STEPS.indexOf(s);
-  const ti = STEPS.indexOf(step);
-  if (si === -1) return "idle";
-  if (ti < si) return "done";
-  if (ti === si) return "active";
+const getStepState = (orderStatus, stepKey) => {
+  const s = String(orderStatus || "pending").toLowerCase();
+  if (s === "cancelled") return stepKey === "pending" ? "cancelled" : "idle";
+  const order = ["pending", "confirmed", "shipped", "delivered"];
+  const curIdx = order.indexOf(s === "confirm" ? "confirmed" : s);
+  const stepIdx = order.indexOf(stepKey);
+  if (curIdx === -1) return stepKey === "pending" ? "active" : "idle";
+  if (stepIdx < curIdx) return "done";
+  if (stepIdx === curIdx) return "active";
   return "idle";
 };
 
-/* ═══════════════════════════
-   ORDERS COMPONENT
-═══════════════════════════ */
+const fmtInr = (n) =>
+  Number(n || 0).toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  });
+
+const fmtDate = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
 const Orders = () => {
-  const [openOrder, setOpenOrder] = useState(null);
-  const [orders,    setOrders]    = useState({ data: [], totalPages: 1, total: 0 });
-  const [page,      setPage]      = useState(1);
-  const [loading,   setLoading]   = useState(false);
-  const [hasMore,   setHasMore]   = useState(true);
-  const observerRef = useRef(null);
+  const context = useAppContext();
 
-  useEffect(() => {
-    console.log(`📦 Client: Fetching orders page ${page}`);
-    setLoading(true);
-    fetchDataFromApi(`/api/order/order-list/orders?page=${page}&limit=5`).then((res) => {
-      console.log("📦 Client: Orders API Response:", res);
-      if (res?.error === false) {
-        setOrders(prev => {
-          const newData = page === 1 ? res.data : [...prev.data, ...res.data];
-          console.log(`✅ Client: Updated orders - ${newData.length}/${res.totalPages} pages`);
-          return {
-            ...res,
-            data: newData
-          };
-        });
-        setHasMore(page < res.totalPages);
-      } else {
-        console.error("❌ Client: Failed to fetch orders:", res?.message);
+  const [orders, setOrders] = useState([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const [openOrderId, setOpenOrderId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+
+  // Inline cancel confirmation (no window.confirm!)
+  const [confirmCancelId, setConfirmCancelId] = useState("");
+  const [cancellingId, setCancellingId] = useState("");
+  const cancelTimerRef = useRef(null);
+
+  // Inline return reason drawer (no window.prompt!)
+  const [returnTargetId, setReturnTargetId] = useState("");
+  const [returnReason, setReturnReason] = useState("");
+  const [returningId, setReturningId] = useState("");
+
+  const loadOrders = async (nextPage = 1, append = false) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    try {
+      const res = await fetchDataFromApi(`/api/order/order-list/orders?page=${nextPage}&limit=10`, {
+        forceRefresh: true,
+      });
+      if (res?.success) {
+        const list = Array.isArray(res.data) ? res.data : [];
+        setOrders((prev) => (append ? [...prev, ...list] : list));
+        setTotalOrders(Number(res.total ?? list.length));
+        setPage(nextPage);
+        setHasMore(nextPage < Number(res.totalPages || 1));
       }
+    } finally {
       setLoading(false);
-    }).catch(err => {
-      console.error("❌ Client: Error fetching orders:", err);
-      setLoading(false);
-    });
-  }, [page]);
-
-  useEffect(() => {
-    if (loading || !hasMore) {
-      console.log("⏭️ Client: Skipping observer setup", { loading, hasMore });
-      return;
+      setLoadingMore(false);
     }
-    
-    console.log("👀 Client: Setting up IntersectionObserver");
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) {
-        console.log("🔄 Client: Sentinel visible, loading next page");
-        setPage(p => p + 1);
-      }
-    }, { threshold: 0.1 });
-
-    if (observerRef.current) {
-      observer.observe(observerRef.current);
-      console.log("✅ Client: Observer attached to sentinel");
-    }
-
-    return () => {
-      if (observerRef.current) {
-        observer.unobserve(observerRef.current);
-        console.log("🧹 Client: Observer cleaned up");
-      }
-    };
-  }, [loading, hasMore]);
-
-  const [loadingReturnId, setLoadingReturnId] = useState("");
-  const [loadingCancelId, setLoadingCancelId] = useState("");
-
-  const toggle  = (id) => setOpenOrder(p => p === id ? null : id);
-  const fmt     = (n)  => Number(n||0).toLocaleString("en-IN", { style:"currency", currency:"INR", maximumFractionDigits:0 });
-  const fmtDate = (d)  => d ? new Date(d).toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" }) : "—";
-
-  const requestReturn = async (orderId) => {
-    const reason = window.prompt("Return reason likhiye (optional):", "Product issue / size issue");
-    setLoadingReturnId(orderId);
-    const res = await postData(`/api/order/return-request/${orderId}`, { reason: reason || "Customer requested return" });
-    if (res?.success) {
-      setOrders(prev => ({
-        ...prev,
-        data: prev.data.map(o => o._id === orderId ? {
-          ...o,
-          returnRequest: res.data.returnRequest,
-          refund: res.data.refund,
-          order_status: res.data.order_status
-        } : o)
-      }));
-    } else {
-      window.alert(res?.message || "Return request failed");
-    }
-    setLoadingReturnId("");
   };
 
-  const cancelOrder = async (orderId) => {
-    const confirmed = window.confirm("Are you sure you want to cancel this order?");
-    if (!confirmed) return;
-    
-    setLoadingCancelId(orderId);
-    const res = await putData(`/api/order/user/cancel/${orderId}`, {});
-    if (res?.success) {
-      setOrders(prev => ({
-        ...prev,
-        data: prev.data.map(o => o._id === orderId ? {
-          ...o,
-          order_status: "cancelled"
-        } : o)
-      }));
-      window.alert("Order cancelled successfully");
-    } else {
-      window.alert(res?.message || "Failed to cancel order");
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    loadOrders(1, false);
+    return () => clearTimeout(cancelTimerRef.current);
+  }, []);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: orders.length };
+    for (const o of orders) {
+      const s = String(o?.order_status || "pending").toLowerCase();
+      const norm = s === "confirm" ? "confirmed" : s;
+      counts[norm] = (counts[norm] || 0) + 1;
     }
-    setLoadingCancelId("");
+    return counts;
+  }, [orders]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      const s = String(o?.order_status || "pending").toLowerCase();
+      const norm = s === "confirm" ? "confirmed" : s;
+      if (statusFilter !== "all" && norm !== statusFilter) return false;
+      if (q) {
+        const idMatch = String(o?._id || "").toLowerCase().includes(q);
+        const titleMatch = (o?.products || []).some((p) =>
+          String(p?.productTitle || "").toLowerCase().includes(q),
+        );
+        if (!idMatch && !titleMatch) return false;
+      }
+      return true;
+    });
+  }, [orders, statusFilter, search]);
+
+  const handleCopyId = async (e, id) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard?.writeText(id);
+      setCopiedId(id);
+      context?.alertBox?.("success", "Order ID copied!");
+      setTimeout(() => setCopiedId(""), 2000);
+    } catch {
+      context?.alertBox?.("error", "Could not copy Order ID");
+    }
+  };
+
+  const handleCancelClick = async (orderId) => {
+    if (cancellingId) return;
+    if (confirmCancelId !== orderId) {
+      setConfirmCancelId(orderId);
+      clearTimeout(cancelTimerRef.current);
+      cancelTimerRef.current = setTimeout(() => setConfirmCancelId(""), 4000);
+      return;
+    }
+
+    clearTimeout(cancelTimerRef.current);
+    setConfirmCancelId("");
+    setCancellingId(orderId);
+    try {
+      const res = await putData(`/api/order/user/cancel/${orderId}`, {});
+      if (res?.success || res?.data?.success) {
+        setOrders((prev) =>
+          prev.map((o) => (o._id === orderId ? { ...o, order_status: "cancelled" } : o)),
+        );
+        triggerErrorHaptics();
+        context?.alertBox?.("success", "Order cancelled successfully");
+      } else {
+        context?.alertBox?.("error", res?.message || res?.data?.message || "Failed to cancel order");
+      }
+    } catch {
+      context?.alertBox?.("error", "Network error while cancelling order");
+    } finally {
+      setCancellingId("");
+    }
+  };
+
+  const submitReturnRequest = async (orderId) => {
+    if (returningId) return;
+    setReturningId(orderId);
+    try {
+      const res = await postData(`/api/order/return-request/${orderId}`, {
+        reason: returnReason.trim() || "Product issue / size issue",
+      });
+      if (res?.success) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o._id === orderId
+              ? {
+                  ...o,
+                  returnRequest: res.data?.returnRequest || { requested: true, status: "requested" },
+                  refund: res.data?.refund || o.refund,
+                  order_status: res.data?.order_status || o.order_status,
+                }
+              : o,
+          ),
+        );
+        setReturnTargetId("");
+        setReturnReason("");
+        triggerArrivalHaptics();
+        context?.alertBox?.("success", "Return request submitted!");
+      } else {
+        context?.alertBox?.("error", res?.message || "Return request failed");
+      }
+    } catch {
+      context?.alertBox?.("error", "Network error while requesting return");
+    } finally {
+      setReturningId("");
+    }
   };
 
   return (
-    <section className="ord-root py-5 lg:py-10 w-full">
-      <style>{CSS}</style>
-
-      <div className="container flex flex-col lg:flex-row gap-5">
-        <div className="col1 w-[20%] hidden lg:block">
+    <section className="zor-page">
+      <style>{ORDERS_STYLES}</style>
+      <div className="container zor-layout">
+        <div className="hidden lg:block">
           <AccountSidebar />
         </div>
 
-        <div className="col2 w-full lg:w-[80%]">
-          <div style={{ background:"#fff", borderRadius:18, border:"1px solid #eef0f6",
-            overflow:"hidden", boxShadow:"0 2px 16px rgba(0,0,0,0.05)" }}>
-
-            {/* ── Header ── */}
-            <div className="ord-header">
-              <div className="ord-header-left">
-                <h2>My Orders</h2>
-                <p><span>{orders?.total || 0}</span> orders found</p>
+        <div className="zor-main">
+          {/* Hero */}
+          <div className="zor-hero">
+            <div className="zor-rainbow" />
+            <div className="zor-hero-body">
+              <div>
+                <span className="zor-eyebrow"><IoSparkles size={12} /> Order Hub</span>
+                <h1>My Orders</h1>
+                <p>Track deliveries, view invoices, cancel pending orders or request easy returns.</p>
               </div>
-              <div style={{ display:"flex", alignItems:"center", gap:7,
-                background:"#f8f8fb", border:"1px solid #eef0f6",
-                borderRadius:10, padding:"8px 14px" }}>
-                <MdOutlineShoppingBag size={15} color="#9ca3af"/>
-                <span style={{ fontSize:12, fontWeight:600, color:"#6b7280" }}>Order History</span>
+              <div className="zor-stats">
+                <div className="zor-stat s1"><strong>{totalOrders}</strong><span>Total</span></div>
+                <div className="zor-stat s2"><strong>{statusCounts.delivered || 0}</strong><span>Delivered</span></div>
+                <div className="zor-stat s3"><strong>{statusCounts.pending || 0}</strong><span>Pending</span></div>
               </div>
             </div>
 
-            {/* ── Empty ── */}
-            {(!orders?.data || orders.data.length === 0) && (
-              <div className="ord-empty">
-                <FaBoxOpen size={44} color="#e5e7eb"/>
-                <h3>No orders yet</h3>
-                <p>Your order history will appear here once you place an order.</p>
+            <div className="zor-toolbar">
+              <div className="zor-sw">
+                <IoSearch className="zor-si" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by Order ID or product name..."
+                />
+                {search && (
+                  <button type="button" onClick={() => setSearch("")} aria-label="Clear">
+                    <IoClose size={13} />
+                  </button>
+                )}
               </div>
-            )}
+              <button type="button" className="zor-refresh" onClick={() => loadOrders(1, false)}>
+                <IoRefreshOutline size={15} /> Refresh
+              </button>
+            </div>
 
-            {/* ── Order cards ── */}
-            {orders?.data?.map((order, idx) => {
-              const isOpen = openOrder === order._id;
-              const status = order?.order_status || "pending";
-              const addr   = order?.delivery_address || {};
-              const isCOD  = !order?.paymentId || order?.paymentId === "";
+            <div className="zor-pills">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={`zor-pill ${statusFilter === f ? "active" : ""}`}
+                  onClick={() => setStatusFilter(f)}
+                >
+                  {f === "all" ? "All Orders" : STATUS_META[f]?.label || f}
+                  {statusCounts[f] > 0 && <span className="zor-pc">{statusCounts[f]}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              return (
-                <div className="ord-card" key={order._id}
-                  style={{ animationDelay:`${idx*0.05}s` }}>
+          {/* Orders Body */}
+          {loading ? (
+            <div className="zor-state"><CircularProgress size={30} /><span>Loading your orders...</span></div>
+          ) : filtered.length === 0 ? (
+            <div className="zor-state">
+              <div className="zor-empty-ico"><IoCubeOutline size={30} /></div>
+              <h3>{orders.length === 0 ? "No orders placed yet" : "No orders match this filter"}</h3>
+              <p>{orders.length === 0 ? "Explore thousands of products and enjoy fast delivery!" : "Try resetting your search or status filter."}</p>
+              {orders.length === 0 ? (
+                <Link to="/products" className="zor-cta">Start Shopping <IoArrowForward size={14} /></Link>
+              ) : (
+                <button type="button" className="zor-cta" onClick={() => { setSearch(""); setStatusFilter("all"); }}>
+                  Show All Orders
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="zor-list">
+              {filtered.map((order) => {
+                const isOpen = openOrderId === order._id;
+                const rawStatus = String(order?.order_status || "pending").toLowerCase();
+                const status = rawStatus === "confirm" ? "confirmed" : rawStatus;
+                const sMeta = STATUS_META[status] || STATUS_META.pending;
+                const addr = order?.delivery_address || {};
+                const isCod = !order?.paymentId || String(order?.payment_status || "").toUpperCase().includes("CASH");
+                const items = Array.isArray(order?.products) ? order.products : [];
+                const shortId = `ZD-${String(order._id || "").slice(-8).toUpperCase()}`;
 
-                  {/* Top row */}
-                  <div className="ord-card-top" onClick={() => toggle(order._id)}>
-                    <div className="ord-index">#{idx + 1}</div>
+                return (
+                  <div key={order._id} className={`zor-card ${isOpen ? "is-open" : ""}`}>
+                    <div className="zor-card-top" onClick={() => setOpenOrderId(isOpen ? null : order._id)}>
+                      <div className="zor-top-left">
+                        <div className="zor-thumbs">
+                          {items.slice(0, 2).map((it, i) => (
+                            <img key={i} src={it?.image || "/placeholder.png"} alt="" />
+                          ))}
+                          {items.length > 2 && <span className="zor-more-t">+{items.length - 2}</span>}
+                        </div>
+                        <div className="zor-id-meta">
+                          <div className="zor-id-row">
+                            <span className="zor-id">{shortId}</span>
+                            <button
+                              type="button"
+                              className="zor-copy-btn"
+                              onClick={(e) => handleCopyId(e, order._id)}
+                              title="Copy Order ID"
+                            >
+                              {copiedId === order._id ? <IoCheckmark size={12} /> : <IoCopyOutline size={12} />}
+                            </button>
+                          </div>
+                          <span className="zor-date"><IoCalendarOutline size={11} /> {fmtDate(order?.createdAt)} • {items.length} item{items.length === 1 ? "" : "s"}</span>
+                        </div>
+                      </div>
 
-                    <div className="ord-summary">
-                      <div className="ord-id-block">
-                        <span className="ord-id-label">Order ID</span>
-                        <span className="ord-id-value" title={order._id}>
-                          {order._id?.slice(-10).toUpperCase()}
+                      <div className="zor-top-right">
+                        <span className="zor-amt">{fmtInr(order?.totalAmt)}</span>
+                        <span className="zor-status" style={{ background: sMeta.bg, color: sMeta.color }}>
+                          <span className="zor-sdot" style={{ background: sMeta.dot }} />
+                          {sMeta.label}
+                        </span>
+                        <span className="zor-chev">
+                          {isOpen ? <IoChevronUp size={17} /> : <IoChevronDown size={17} />}
                         </span>
                       </div>
-                      <span className="ord-date">
-                        <MdCalendarToday size={11}/> {fmtDate(order?.createdAt)}
-                      </span>
-                      <span style={{ fontSize:12, color:"#6b7280", fontWeight:500 }}>
-                        {order?.products?.length || 0} item{order?.products?.length !== 1 ? "s" : ""}
-                      </span>
-                      <span className="ord-amt">{fmt(order?.totalAmt)}</span>
-                      <StatusBadge status={status}/>
                     </div>
 
-                    <div className={`ord-chevron${isOpen ? " open" : ""}`}>
-                      {isOpen ? <MdKeyboardArrowUp size={18}/> : <MdKeyboardArrowDown size={18}/>}
-                    </div>
-                  </div>
-
-                  {/* Expanded panel */}
-                  {isOpen && (
-                    <div className="ord-panel">
-
-                      {/* Timeline */}
-                      <div className="ord-track">
-                        <div className="ord-track-title">📦 Order Tracking</div>
-                        <div className="ord-timeline">
-                          {STEPS.map(step => {
-                            const state = getStepState(status, step);
+                    {isOpen && (
+                      <div className="zor-body">
+                        {/* Timeline */}
+                        <div className="zor-steps">
+                          {STEPS.map((st, idx) => {
+                            const state = getStepState(status, st.key);
                             return (
-                              <div key={step} className={`ord-step ${state}`}>
-                                <div className="ord-step-icon">{STEP_ICONS_MAP[step]}</div>
-                                <span className="ord-step-label">{STEP_LABELS[step]}</span>
+                              <div key={st.key} className={`zor-step ${state}`}>
+                                <span className="zor-step-dot">{state === "done" ? <IoCheckmark size={12} /> : idx + 1}</span>
+                                <strong>{st.label}</strong>
                               </div>
                             );
                           })}
                         </div>
-                      </div>
 
-                      {/* Info grid */}
-                      <div className="ord-info-grid">
-                        <div className="ord-info-block">
-                          <div className="ord-info-label"><MdLocationOn size={11}/> Delivery Address</div>
-                          <div className="ord-info-val">{addr?.address_line1}</div>
-                          <div className="ord-info-val sm">
-                            {[addr?.city, addr?.state, addr?.country].filter(Boolean).join(", ")}
+                        {/* Info grid */}
+                        <div className="zor-info-grid">
+                          <div className="zor-info-box">
+                            <span className="zor-ib-lbl"><IoLocationOutline size={13} /> Delivery Address</span>
+                            <strong>{addr?.name || order?.userId?.name}</strong>
+                            <p>{[addr?.address_line1, addr?.landmark, addr?.city, addr?.state, addr?.pincode].filter(Boolean).join(", ")}</p>
+                            {addr?.mobile && <span className="zor-phone"><IoCallOutline size={11} /> {addr.mobile}</span>}
                           </div>
-                          {addr?.landmark && <div className="ord-info-val sm">Near: {addr.landmark}</div>}
-                          {addr?.pincode  && <div className="ord-info-val sm">PIN: {addr.pincode}</div>}
-                          {addr?.addressType && (
-                            <span style={{ display:"inline-flex", marginTop:6, background:"#f3f4f6",
-                              color:"#374151", fontSize:10, fontWeight:700, padding:"2px 8px",
-                              borderRadius:4, textTransform:"uppercase", letterSpacing:"0.06em" }}>
-                              {addr.addressType}
+                          <div className="zor-info-box">
+                            <span className="zor-ib-lbl"><IoCardOutline size={13} /> Payment</span>
+                            <span className={`zor-pay-pill ${isCod ? "cod" : "paid"}`}>
+                              {isCod ? "Cash on Delivery" : "Paid Online"}
+                            </span>
+                            {order?.paymentId && <p className="zor-txn">Txn: {order.paymentId}</p>}
+                            {Number(order?.discountAmount || 0) > 0 && (
+                              <p className="zor-disc">Coupon Saved: {fmtInr(order.discountAmount)}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Items */}
+                        <div className="zor-items">
+                          {items.map((item, i) => (
+                            <div key={i} className="zor-item">
+                              <img src={item?.image || "/placeholder.png"} alt={item?.productTitle} />
+                              <div className="zor-item-meta">
+                                <span className="zor-item-t">{item?.productTitle}</span>
+                                <div className="zor-item-tags">
+                                  <span>Qty: {item?.quantity}</span>
+                                  {item?.size && <span>{item.size}</span>}
+                                  {item?.color && <span>{item.color}</span>}
+                                  {item?.weight && <span>{item.weight}</span>}
+                                  {item?.ram && <span>{item.ram}</span>}
+                                </div>
+                              </div>
+                              <strong className="zor-item-p">{fmtInr(Number(item?.price || 0) * Number(item?.quantity || 1))}</strong>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="zor-actions">
+                          {status === "pending" && (
+                            <button
+                              type="button"
+                              className={`zor-btn-cancel ${confirmCancelId === order._id ? "is-armed" : ""}`}
+                              onClick={() => handleCancelClick(order._id)}
+                              disabled={cancellingId === order._id}
+                            >
+                              {cancellingId === order._id ? (
+                                <><CircularProgress size={13} color="inherit" /> Cancelling...</>
+                              ) : confirmCancelId === order._id ? (
+                                <><IoCloseCircleOutline size={15} /> Click again to confirm cancel</>
+                              ) : (
+                                <><IoCloseCircleOutline size={15} /> Cancel Order</>
+                              )}
+                            </button>
+                          )}
+
+                          {status === "delivered" && !order?.returnRequest?.requested && (
+                            <button
+                              type="button"
+                              className="zor-btn-return"
+                              onClick={() => {
+                                setReturnTargetId(returnTargetId === order._id ? "" : order._id);
+                                setReturnReason("");
+                              }}
+                            >
+                              <IoRefreshOutline size={15} /> Request Return & Refund
+                            </button>
+                          )}
+
+                          {order?.returnRequest?.requested && (
+                            <span className="zor-ret-pill">
+                              Return: {order.returnRequest.status || "requested"} • Refund: {order?.refund?.status || "pending"}
                             </span>
                           )}
                         </div>
 
-                        <div className="ord-info-block">
-                          <div className="ord-info-label"><MdPhone size={11}/> Contact</div>
-                          <div className="ord-info-val">{order?.userId?.name}</div>
-                          <div className="ord-info-val sm" style={{ display:"flex", alignItems:"center", gap:4 }}>
-                            <MdPhone size={11}/> {addr?.mobile}
-                          </div>
-                          <div className="ord-info-val sm" style={{ display:"flex", alignItems:"center", gap:4, marginTop:2 }}>
-                            <MdEmail size={11}/> {order?.userId?.email}
-                          </div>
-                          <div style={{ marginTop:12 }}>
-                            <div className="ord-info-label"><MdReceipt size={11}/> Payment</div>
-                            {isCOD
-                              ? <span className="ord-badge-cod">💵 Cash on Delivery</span>
-                              : <div>
-                                  <span className="ord-badge-paid">✓ Paid Online</span>
-                                  <div className="ord-info-val sm" style={{ marginTop:5, fontSize:11 }}>
-                                    ID: {order.paymentId}
-                                  </div>
-                                </div>
-                            }
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Products */}
-                      <div className="ord-products">
-                        <div className="ord-products-title">
-                          Products Ordered
-                          <span className="ord-products-count">{order?.products?.length} items</span>
-                        </div>
-
-                        {order?.products?.map((item, i) => (
-                          <div className="ord-product-item" key={i}>
-                            {item?.image
-                              ? <img src={item.image} alt={item.productTitle} className="ord-product-img"/>
-                              : <div className="ord-product-placeholder"><FaBoxOpen size={20}/></div>
-                            }
-                            <div className="ord-product-info">
-                              <div className="ord-product-name">{item?.productTitle}</div>
-                              <div className="ord-meta-row">
-                                {item?.color  && <span className="ord-meta-pill">🎨 {item.color}</span>}
-                                {item?.size   && <span className="ord-meta-pill">📐 {item.size}</span>}
-                                {item?.weight && <span className="ord-meta-pill">⚖️ {item.weight}</span>}
-                                {item?.ram    && <span className="ord-meta-pill">💾 {item.ram}</span>}
-                                <span className="ord-meta-pill">Qty: {item?.quantity}</span>
-                              </div>
-                            </div>
-                            <div className="ord-product-right">
-                              <div className="ord-product-total">{fmt(item?.price * item?.quantity)}</div>
-                              <div className="ord-product-unit">{fmt(item?.price)} × {item?.quantity}</div>
-                            </div>
-                          </div>
-                        ))}
-
-                         <div className="ord-actions">
-                          {/* Cancel Button - Only show for pending orders */}
-                          {status === "pending" && (
+                        {/* Inline Return Reason Drawer */}
+                        {returnTargetId === order._id && (
+                          <div className="zor-return-drawer">
+                            <input
+                              type="text"
+                              value={returnReason}
+                              onChange={(e) => setReturnReason(e.target.value)}
+                              placeholder="Reason for return (e.g. size issue, damaged item)"
+                            />
                             <button
-                              className="ord-action-btn cancel"
-                              onClick={() => cancelOrder(order._id)}
-                              disabled={loadingCancelId === order._id}
-                              style={{ 
-                                background: "#ef4444",
-                                color: "#fff",
-                                marginBottom: "8px"
-                              }}
+                              type="button"
+                              disabled={returningId === order._id}
+                              onClick={() => submitReturnRequest(order._id)}
                             >
-                              {loadingCancelId === order._id ? "Cancelling..." : "Cancel Order"}
+                              {returningId === order._id ? "Submitting..." : "Submit Return"}
                             </button>
-                          )}
-                          
-                          {/* Return Button - Only show for delivered orders */}
-                          {status === "delivered" && !order?.returnRequest?.requested ? (
-                            <button
-                              className="ord-action-btn return"
-                              onClick={() => requestReturn(order._id)}
-                              disabled={loadingReturnId === order._id}
-                            >
-                              {loadingReturnId === order._id ? "Requesting..." : "Request Return & Refund"}
+                            <button type="button" className="ghost" onClick={() => setReturnTargetId("")}>
+                              Cancel
                             </button>
-                          ) : status === "delivered" ? (
-                            <button className="ord-action-btn disabled" disabled>
-                              {order?.refund?.status === "processed" ? "Refund Processed" : order?.returnRequest?.requested ? `Return ${order?.returnRequest?.status || "requested"}` : "Return available after delivery"}
-                            </button>
-                          ) : null}
-                        </div>
-                        {(order?.returnRequest?.requested || order?.refund?.status === "processed") && (
-                          <div className="ord-return-note">
-                            Return: {order?.returnRequest?.status || "none"} • Refund: {order?.refund?.status || "none"}
                           </div>
                         )}
-
-                        {/* Grand total */}
-                        <div style={{ paddingTop:14, borderTop:"2px solid #f0f0f5", marginTop:6 }}>
-                          {(() => {
-                            const productsTotal = order?.products?.reduce((sum, item) => sum + (item?.price * item?.quantity), 0) || 0;
-                            const savedShipping = order?.shippingFee || 0;
-                            const savedDelivery = order?.deliveryFee || 0;
-                            const savedDiscount = order?.discount_amount || 0;
-                            const orderTotal = order?.totalAmt || 0;
-                            
-                            // Calculate actual fees if saved fees are 0 but total has difference
-                            const expectedTotal = productsTotal - savedDiscount;
-                            const feeDifference = orderTotal - expectedTotal;
-                            
-                            let actualShipping = savedShipping;
-                            let actualDelivery = savedDelivery;
-                            
-                            // If fees are 0 but there's a difference in total, split it
-                            if (savedShipping === 0 && savedDelivery === 0 && feeDifference > 0) {
-                              actualShipping = Math.floor(feeDifference / 2);
-                              actualDelivery = feeDifference - actualShipping;
-                            }
-                            
-                            return (
-                              <>
-                                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-                                  <span style={{ fontSize:12, fontWeight:600, color:"#6b7280" }}>Subtotal</span>
-                                  <span style={{ fontSize:13, fontWeight:700, color:"#374151" }}>
-                                    {fmt(productsTotal)}
-                                  </span>
-                                </div>
-                                {(actualShipping !== undefined && actualShipping !== null) && (
-                                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-                                    <span style={{ fontSize:12, fontWeight:600, color:"#6b7280" }}>Shipping Fee</span>
-                                    <span style={{ fontSize:13, fontWeight:700, color:actualShipping === 0 ? "#16a34a" : "#374151" }}>
-                                      {actualShipping === 0 ? "FREE" : fmt(actualShipping)}
-                                    </span>
-                                  </div>
-                                )}
-                                {(actualDelivery !== undefined && actualDelivery !== null) && (
-                                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-                                    <span style={{ fontSize:12, fontWeight:600, color:"#6b7280" }}>Delivery Fee</span>
-                                    <span style={{ fontSize:13, fontWeight:700, color:actualDelivery === 0 ? "#16a34a" : "#374151" }}>
-                                      {actualDelivery === 0 ? "FREE" : fmt(actualDelivery)}
-                                    </span>
-                                  </div>
-                                )}
-                                {savedDiscount > 0 && (
-                                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
-                                    <span style={{ fontSize:12, fontWeight:600, color:"#16a34a" }}>Discount</span>
-                                    <span style={{ fontSize:13, fontWeight:700, color:"#16a34a" }}>
-                                      -{fmt(savedDiscount)}
-                                    </span>
-                                  </div>
-                                )}
-                                <div style={{ display:"flex", justifyContent:"flex-end", alignItems:"center",
-                                  gap:12, paddingTop:10, marginTop:6, borderTop:"1px solid #f0f0f5" }}>
-                                  <span style={{ fontSize:13, fontWeight:600, color:"#6b7280" }}>Order Total</span>
-                                  <span style={{ fontSize:18, fontWeight:800, color:"#0a0a0f", fontFamily:"'Sora',sans-serif" }}>
-                                    {fmt(orderTotal)}
-                                  </span>
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </div>
                       </div>
+                    )}
+                  </div>
+                );
+              })}
 
-                    </div>
-                  )}
+              {hasMore && (
+                <div style={{ textAlign: "center", marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="zor-load-more"
+                    onClick={() => loadOrders(page + 1, true)}
+                    disabled={loadingMore}
+                  >
+                    {loadingMore ? "Loading..." : "Load More Orders"}
+                  </button>
                 </div>
-              );
-            })}
-
-            {/* Infinite Scroll Sentinel */}
-            {hasMore && (
-              <div ref={observerRef} className="ord-loading-container">
-                <div className="ord-loading-spinner" />
-                <span>Loading more orders...</span>
-              </div>
-            )}
-
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>
   );
 };
+
+const ORDERS_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+  .zor-page { min-height: calc(100vh - 80px); padding: 24px 0 60px; font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.08), transparent 36%), radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.08), transparent 36%), #f8f7fc; }
+  .zor-page * { box-sizing: border-box; font-family: inherit; }
+  .zor-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .zor-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .zor-hero { background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 10px 28px rgba(79, 70, 229, 0.08); }
+  .zor-rainbow { height: 4px; background: linear-gradient(90deg, #7c3aed, #ec4899, #ff6b2b, #10b981, #06b6d4); }
+  .zor-hero-body { padding: 22px 24px 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .zor-eyebrow { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #6d28d9; background: #f5f3ff; padding: 3px 9px; border-radius: 999px; margin-bottom: 6px; }
+  .zor-hero-body h1 { margin: 0 0 3px; font-size: 1.5rem; font-weight: 800; color: #0f172a; }
+  .zor-hero-body p { margin: 0; font-size: 0.85rem; color: #64748b; }
+  .zor-stats { display: flex; gap: 8px; }
+  .zor-stat { min-width: 68px; padding: 8px 12px; border-radius: 6px; text-align: center; }
+  .zor-stat strong { display: block; font-size: 1.15rem; font-weight: 800; }
+  .zor-stat span { font-size: 10px; font-weight: 700; }
+  .zor-stat.s1 { background: #eef2ff; color: #4338ca; }
+  .zor-stat.s2 { background: #ecfdf5; color: #047857; }
+  .zor-stat.s3 { background: #fffbeb; color: #b45309; }
+  .zor-toolbar { padding: 10px 24px; border-top: 1px solid #f1f5f9; background: #fafafe; display: flex; gap: 10px; flex-wrap: wrap; }
+  .zor-sw { position: relative; flex: 1; min-width: 210px; }
+  .zor-si { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  .zor-sw input { width: 100%; height: 38px; padding: 0 32px; border-radius: 6px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 12.5px; outline: none; }
+  .zor-sw button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: #f1f5f9; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zor-refresh { height: 38px; padding: 0 13px; border-radius: 6px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .zor-pills { padding: 0 24px 12px; background: #fafafe; display: flex; gap: 6px; overflow-x: auto; }
+  .zor-pill { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #fff; color: #475569; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .zor-pill.active { background: linear-gradient(135deg, #6366f1, #ec4899); border-color: transparent; color: #fff; }
+  .zor-pc { font-size: 10px; font-weight: 800; background: rgba(15,23,42,0.12); padding: 1px 6px; border-radius: 999px; }
+  .zor-list { display: flex; flex-direction: column; gap: 12px; }
+  .zor-card { background: #fff; border-radius: 6px; border: 1px solid rgba(15, 23, 42, 0.06); overflow: hidden; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04); }
+  .zor-card.is-open { border-color: #c4b5fd; box-shadow: 0 10px 26px rgba(124, 58, 237, 0.10); }
+  .zor-card-top { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; cursor: pointer; }
+  .zor-top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .zor-thumbs { display: flex; align-items: center; }
+  .zor-thumbs img { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; border: 2px solid #fff; margin-left: -10px; background: #f1f5f9; }
+  .zor-thumbs img:first-child { margin-left: 0; }
+  .zor-more-t { width: 30px; height: 30px; border-radius: 5px; margin-left: -8px; background: #0f172a; color: #fff; font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+  .zor-id-row { display: flex; align-items: center; gap: 6px; }
+  .zor-id { font-size: 13px; font-weight: 800; color: #4f46e5; }
+  .zor-copy-btn { border: none; background: #eef2ff; color: #4338ca; width: 22px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zor-date { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #64748b; }
+  .zor-top-right { display: flex; align-items: center; gap: 10px; }
+  .zor-amt { font-size: 14.5px; font-weight: 800; color: #0f172a; }
+  .zor-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+  .zor-sdot { width: 6px; height: 6px; border-radius: 50%; }
+  .zor-chev { width: 28px; height: 28px; border-radius: 5px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #475569; }
+  .zor-body { padding: 14px 18px 18px; border-top: 1px solid #f1f5f9; background: #fafafe; display: flex; flex-direction: column; gap: 14px; }
+  .zor-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .zor-step { padding: 8px; border-radius: 6px; background: #fff; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #94a3b8; }
+  .zor-step-dot { width: 22px; height: 22px; border-radius: 50%; background: #e2e8f0; color: #64748b; font-size: 10.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .zor-step.done { border-color: #a7f3d0; color: #047857; background: #ecfdf5; }
+  .zor-step.done .zor-step-dot { background: #10b981; color: #fff; }
+  .zor-step.active { border-color: #c4b5fd; color: #5b21b6; background: #f5f3ff; }
+  .zor-step.active .zor-step-dot { background: linear-gradient(135deg, #6366f1, #ec4899); color: #fff; }
+  .zor-step.cancelled { border-color: #fecdd3; color: #be123c; background: #fff1f2; }
+  .zor-step.cancelled .zor-step-dot { background: #f43f5e; color: #fff; }
+  .zor-info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .zor-info-box { background: #fff; border-radius: 6px; padding: 12px; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #334155; }
+  .zor-ib-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #94a3b8; }
+  .zor-info-box p { margin: 0; color: #64748b; line-height: 1.45; }
+  .zor-phone { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #0f172a; }
+  .zor-pay-pill { width: fit-content; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+  .zor-pay-pill.cod { background: #fffbeb; color: #b45309; }
+  .zor-pay-pill.paid { background: #ecfdf5; color: #047857; }
+  .zor-txn { font-size: 11px !important; word-break: break-all; }
+  .zor-disc { font-weight: 700; color: #059669 !important; }
+  .zor-items { display: flex; flex-direction: column; gap: 8px; }
+  .zor-item { display: flex; align-items: center; gap: 10px; background: #fff; padding: 9px 11px; border-radius: 6px; border: 1px solid #e2e8f0; }
+  .zor-item img { width: 48px; height: 48px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
+  .zor-item-meta { flex: 1; min-width: 0; }
+  .zor-item-t { display: block; font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zor-item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .zor-item-tags span { font-size: 10px; font-weight: 600; background: #f1f5f9; color: #475569; padding: 1px 6px; border-radius: 5px; }
+  .zor-item-p { font-size: 13px; color: #0f172a; }
+  .zor-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .zor-btn-cancel, .zor-btn-return { height: 34px; padding: 0 13px; border-radius: 5px; border: none; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .zor-btn-cancel { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+  .zor-btn-cancel.is-armed { background: linear-gradient(135deg, #e11d48, #be123c); color: #fff; border-color: transparent; }
+  .zor-btn-return { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+  .zor-ret-pill { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 5px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+  .zor-return-drawer { display: flex; flex-wrap: wrap; gap: 8px; background: #fff; padding: 10px; border-radius: 6px; border: 1px solid #c7d2fe; }
+  .zor-return-drawer input { flex: 1; min-width: 180px; height: 34px; padding: 0 10px; border-radius: 5px; border: 1px solid #cbd5e1; font-size: 12px; }
+  .zor-return-drawer button { height: 34px; padding: 0 13px; border-radius: 5px; border: none; background: #4f46e5; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .zor-return-drawer button.ghost { background: #f1f5f9; color: #475569; }
+  .zor-state { background: #fff; border-radius: 6px; padding: 48px 20px; text-align: center; color: #64748b; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .zor-empty-ico { width: 60px; height: 60px; border-radius: 6px; background: linear-gradient(135deg, #6366f1, #ec4899); color: #fff; display: flex; align-items: center; justify-content: center; }
+  .zor-cta { margin-top: 6px; padding: 9px 18px; border: none; border-radius: 6px; background: linear-gradient(135deg, #ff6b2b, #ec4899, #7c3aed); color: #fff; font-size: 12.5px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .zor-load-more { padding: 9px 22px; border-radius: 6px; border: 1px solid #c7d2fe; background: #fff; color: #4338ca; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+  @media (max-width: 1023px) { .zor-layout { grid-template-columns: 1fr; } }
+  @media (max-width: 680px) { .zor-steps { grid-template-columns: repeat(2, 1fr); } .zor-info-grid { grid-template-columns: 1fr; } }
+`;
 
 export default Orders;

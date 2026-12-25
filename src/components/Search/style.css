@@ -18,7 +18,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 8px;
-  border-radius: 8px;
+  border-radius: 5px;
   color: #333;
   text-align: left;
   font-size: 18px;
@@ -31,7 +31,7 @@
 
 .searchChip{
   background: #dfdfdf;
-  border-radius: 20px;
+  border-radius: 6px;
   padding: 8px 14px;
   font-size: 14px;
   margin-right: 10px;
@@ -68,7 +68,7 @@
   justify-content: space-between;
   background: #dbe8ff;
   color: #0d47a1;
-  border-radius: 8px;
+  border-radius: 5px;
   padding: 9px 10px;
   margin-bottom: 8px;
 }

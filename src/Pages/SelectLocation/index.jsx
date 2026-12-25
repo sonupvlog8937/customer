@@ -220,7 +220,7 @@ const styles = `
   
   .sl-card {
     background: #ffffff;
-    border-radius: 24px;
+    border-radius: 6px;
     padding: 2.5rem;
     box-shadow: 
       0 0 0 1px rgba(0,0,0,0.05),
@@ -285,7 +285,7 @@ const styles = `
     font-size: 1rem;
     font-weight: 700;
     border: none;
-    border-radius: 14px;
+    border-radius: 6px;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -352,7 +352,7 @@ const styles = `
     padding: 1rem 1.25rem;
     background: #fff;
     border: 1.5px solid #e2e8f0;
-    border-radius: 14px;
+    border-radius: 6px;
     cursor: pointer;
     transition: all 0.2s;
     margin-bottom: 10px;
@@ -429,7 +429,7 @@ const styles = `
   @media (max-width: 640px) {
     .sl-card {
       padding: 2rem 1.5rem;
-      border-radius: 20px;
+      border-radius: 6px;
     }
     
     .sl-title {

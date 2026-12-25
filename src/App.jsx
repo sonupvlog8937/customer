@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { IoArrowBack } from "react-icons/io5";
 import "./App.css";
@@ -42,10 +42,12 @@ import {
   fetchMyListData,
   fetchUserDetails,
   setAddressMode,
-  setGlobalLoading,
+  setAuthChecking,
   setIsLogin,
   setWindowWidth,
 } from "./store/appSlice";
+import { fetchActiveCoupons, fetchNotifications } from "./store/contentSlice";
+import GlobalLoader from "./components/GlobalLoader";
 import NotificationSettings from "./Pages/NotificationSettings";
 import ScrollToTop from "./components/ScrollToTop";
 import { goBack } from "./utils/goBack";
@@ -59,38 +61,6 @@ import {
   GoMarketShopSearch,
 } from "./Pages/GoMarket";
 // import Settings from "./Pages/Settings";
-
-/* ─────────────────────────────────────────
-   GLOBAL LOADER
-───────────────────────────────────────── */
-const GlobalLoader = () => {
-  const isLoading = useSelector((state) => state.app.globalLoading);
-
-  return (
-    <>
-      {isLoading && (
-        <div className="gl-bar-wrap" aria-hidden="true">
-          <div className="gl-bar-inner" />
-        </div>
-      )}
-      {isLoading && (
-        <div
-          className="gl-overlay"
-          role="status"
-          aria-live="polite"
-          aria-label="Loading page"
-        >
-          <div className="gl-dots" aria-hidden="true">
-            {[0, 1, 2, 3].map((i) => (
-              <span key={i} className="gl-dot" />
-            ))}
-          </div>
-          <span className="gl-label">Loading</span>
-        </div>
-      )}
-    </>
-  );
-};
 
 /* ─────────────────────────────────────────
    GLOBAL BACK BUTTON
@@ -144,41 +114,6 @@ const GlobalBackButton = () => {
    APP CONTENT
 ───────────────────────────────────────── */
 const AppContent = () => {
-  const dispatch  = useDispatch();
-  const location  = useLocation();
-  const timerRef  = useRef(null);
-  const prevPath  = useRef(location.pathname);
-
-  useEffect(() => {
-    const isProductPage = location.pathname.startsWith("/product/");
-    const wasProductPage = prevPath.current.startsWith("/product/");
-    prevPath.current = location.pathname;
-
-    // ✅ FIX: Product details page pe loading turant show karo
-    // aur band MAT karo — ProductDetails khud band karega jab data aa jaaye
-    // Baaki pages pe pehle jaisi 350ms loading rehti hai
-    if (isProductPage && !wasProductPage) {
-      // Sirf show karo — band karna ProductDetails ka kaam hai
-      dispatch(setGlobalLoading(true));
-      return;
-    }
-
-    // Same product ID pe dobara navigate ho (e.g. related product click)
-    if (isProductPage && wasProductPage) {
-      dispatch(setGlobalLoading(true));
-      return;
-    }
-
-    // Baaki saare pages — 350ms fixed delay (pehle jaisa)
-    clearTimeout(timerRef.current);
-    dispatch(setGlobalLoading(true));
-    timerRef.current = setTimeout(() => {
-      dispatch(setGlobalLoading(false));
-    }, 350);
-
-    return () => clearTimeout(timerRef.current);
-  }, [location.pathname, dispatch]);
-
   return (
     <>
       <GlobalLoader />
@@ -199,6 +134,7 @@ const AppContent = () => {
         <Route path="/my-orders"       exact={true} element={<Orders />} />
         <Route path="/order/success"   exact={true} element={<OrderSuccess />} />
         <Route path="/order/failed"    exact={true} element={<OrderFailed />} />
+        <Route path="/order/cancel"    exact={true} element={<OrderFailed />} />
         <Route path="/address"         exact={true} element={<Address />} />
         <Route path="/search"          exact={true} element={<SearchPage />} />
         <Route path="/blog"            exact={true} element={<Blog />} />
@@ -238,18 +174,25 @@ function App() {
   useEffect(() => {
     localStorage.removeItem("userEmail");
     const token = localStorage.getItem("accessToken");
-    if (token !== undefined && token !== null && token !== "") {
+    const hasValidToken = Boolean(token && token !== "undefined" && token !== "null");
+    if (hasValidToken) {
       dispatch(setIsLogin(true));
       dispatch(fetchCartItems());
       dispatch(fetchMyListData());
       dispatch(fetchUserDetails());
+      dispatch(fetchNotifications({}));
     } else {
+      if (token === "undefined" || token === "null") {
+        localStorage.removeItem("accessToken");
+      }
       dispatch(setIsLogin(false));
+      dispatch(setAuthChecking(false));
     }
   }, [dispatch, isLogin]);
 
   useEffect(() => {
     dispatch(fetchCategories());
+    dispatch(fetchActiveCoupons({}));
     const handleResize = () => dispatch(setWindowWidth(window.innerWidth));
     window.addEventListener("resize", handleResize);
     return () => {

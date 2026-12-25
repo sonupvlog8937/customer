@@ -2,9 +2,19 @@ import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import toast from "react-hot-toast";
 import { fetchDataFromApi, postData } from "../utils/api";
 
+const hasStoredAccessToken = () => {
+  if (typeof window === "undefined") return false;
+  try {
+    const token = localStorage.getItem("accessToken");
+    return Boolean(token && token !== "undefined" && token !== "null");
+  } catch {
+    return false;
+  }
+};
+
 const initialState = {
   openProductDetailsModal: { open: false, item: {} },
-  isLogin: false,
+  isLogin: hasStoredAccessToken(),
   userData: null,
   catData: [],
   cartData: [],
@@ -19,6 +29,9 @@ const initialState = {
   isFilterBtnShow: false,
   openSearchPanel: false,
   globalLoading: false,
+  loadingMode: "public", // "public" | "private"
+  loadingMessage: "",
+  authChecking: hasStoredAccessToken(),
 };
 
 export const fetchCategories = createAsyncThunk("app/fetchCategories", async () => {
@@ -142,7 +155,22 @@ const appSlice = createSlice({
       state.openSearchPanel = action.payload;
     },
     setGlobalLoading: (state, action) => {
-      state.globalLoading = action.payload;
+      const payload = action.payload;
+      if (typeof payload === "boolean") {
+        state.globalLoading = payload;
+        if (!payload) state.loadingMessage = "";
+        return;
+      }
+      if (payload && typeof payload === "object") {
+        state.globalLoading = Boolean(payload.active);
+        if (payload.mode === "private" || payload.mode === "public") {
+          state.loadingMode = payload.mode;
+        }
+        state.loadingMessage = payload.active ? String(payload.message || "") : "";
+      }
+    },
+    setAuthChecking: (state, action) => {
+      state.authChecking = Boolean(action.payload);
     },
     alertBox: (_, action) => {
       const { type, msg } = action.payload;
@@ -155,8 +183,15 @@ const appSlice = createSlice({
       .addCase(fetchCategories.fulfilled, (state, action) => {
         state.catData = action.payload;
       })
+      .addCase(fetchUserDetails.pending, (state) => {
+        state.authChecking = true;
+      })
       .addCase(fetchUserDetails.fulfilled, (state, action) => {
         state.userData = action.payload;
+        state.authChecking = false;
+      })
+      .addCase(fetchUserDetails.rejected, (state) => {
+        state.authChecking = false;
       })
       .addCase(fetchCartItems.fulfilled, (state, action) => {
         state.cartData = action.payload;
@@ -184,6 +219,7 @@ export const {
   setisFilterBtnShow,
   setOpenSearchPanel,
   setGlobalLoading,
+  setAuthChecking,
   alertBox,
 } = appSlice.actions;
 

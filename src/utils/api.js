@@ -12,6 +12,10 @@ const apiUrl = getApiUrl();
 
 const apiCache = new Map();
 
+export const clearApiCache = () => {
+    apiCache.clear();
+};
+
 const getCacheKey = (url) => `${localStorage.getItem("accessToken") || "guest"}:${url}`;
 
 const getCachedResponse = (url) => {
@@ -55,7 +59,7 @@ export const postData = async (url, formData) => {
 
 
 export const fetchDataFromApi = async (url, options = {}) => {
-    const { useCache = false, ttl = 120000, forceRefresh = false } = options;
+    const { useCache = false, ttl = 120000, forceRefresh = false, withCredentials = false, signal } = options;
     try {
         // ✅ OPTIMIZATION: Auto-enable cache for specific endpoints
         const autoCacheEndpoints = ['/api/category', '/api/homeSlides', '/api/bannerV1', '/api/bannerList2'];
@@ -67,6 +71,8 @@ export const fetchDataFromApi = async (url, options = {}) => {
         }
         const params = {
             headers: getAuthHeaders(),
+            ...(withCredentials ? { withCredentials: true } : {}),
+            ...(signal ? { signal } : {}),
         };
 
         const { data } = await axios.get(apiUrl + url, params)
@@ -78,6 +84,9 @@ export const fetchDataFromApi = async (url, options = {}) => {
         }
         return data;
     } catch (error) {
+        if (axios.isCancel?.(error) || error?.code === "ERR_CANCELED" || error?.name === "CanceledError" || error?.name === "AbortError") {
+            return { aborted: true };
+        }
         console.log(error);
         // Return plain serializable error, not the Axios error object
         return { error: true, success: false, message: error?.response?.data?.message || error?.message || "Request failed" };

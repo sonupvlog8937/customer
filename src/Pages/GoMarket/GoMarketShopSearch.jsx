@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Breadcrumb, STYLES } from "./shared";
 import GoMarketShopCatalog from "./GoMarketShopCatalog";
@@ -8,12 +8,19 @@ const GoMarketShopSearch = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const isLogin = useSelector((s) => s.app.isLogin);
+  const authChecking = useSelector((s) => s.app.authChecking);
   const q = searchParams.get("q") || "";
 
   React.useEffect(() => {
-    if (!isLogin) navigate("/login");
-  }, [isLogin, navigate]);
+    if (!authChecking && !isLogin) {
+      navigate("/login", {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}` },
+      });
+    }
+  }, [authChecking, isLogin, navigate, location.pathname, location.search]);
 
   return (
     <div className="gmp-root">

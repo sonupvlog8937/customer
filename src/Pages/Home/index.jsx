@@ -1,846 +1,415 @@
-import React, { useEffect, useMemo, useState, useCallback, useRef, lazy, Suspense } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo, lazy, Suspense } from "react";
 import { LiaShippingFastSolid } from "react-icons/lia";
 import { fetchDataFromApi } from "../../utils/api";
 import { useAppContext } from "../../hooks/useAppContext";
 import ProductLoading from "../../components/ProductLoading";
-import BannerLoading from "../../components/LoadingSkeleton/bannerLoading";
 import HomePageSkeleton from "../../components/LoadingSkeleton/HomePageSkeleton";
-import { MdArrowRightAlt } from "react-icons/md";
-import { Link, useNavigate } from "react-router-dom";
-import { FaBolt, FaRegCopy, FaStar } from "react-icons/fa";
-import GoMarketPromoCard from "../../components/GoMarketPromoCard.jsx";
+import ProductItem from "../../components/ProductItem";
+import { MdArrowRightAlt, MdRefresh } from "react-icons/md";
+import { Link } from "react-router-dom";
+import { FaBolt } from "react-icons/fa";
+import { FiArrowUp, FiRotateCcw, FiShield } from "react-icons/fi";
 import "./style.css";
 
-// ✅ FIX 1: Heavy components — lazy load karo
-// Ye sab pehle initial bundle mein the. Ab sirf viewport mein aane pe load honge.
-// Initial JS parse time kaafi kam ho jaayega.
-const HomeSlider        = lazy(() => import("../../components/HomeSlider"));
-const HomeCatSlider     = lazy(() => import("../../components/HomeCatSlider"));
-const AdsBannerSlider   = lazy(() => import("../../components/AdsBannerSlider"));
-const AdsBannerSliderV2 = lazy(() => import("../../components/AdsBannerSliderV2"));
-const ProductItem       = lazy(() => import("../../components/ProductItem"));
-const BlogItem          = lazy(() => import("../../components/BlogItem"));
-const HomeBannerV2      = lazy(() => import("../../components/HomeSliderV2"));
-const BannerBoxV2       = lazy(() => import("../../components/bannerBoxV2"));
-// const ProductItem       = lazy(() => import("../../components/ProductItem"));
+const HomeSlider = lazy(() => import("../../components/HomeSlider"));
+const HomeCatSlider = lazy(() => import("../../components/HomeCatSlider"));
 
-// ✅ FIX 2: Swiper — sirf modules import karo jo chahiye, poora swiper nahi
-import { Swiper, SwiperSlide } from "swiper/react";
-import "swiper/css";
-import "swiper/css/navigation";
-import "swiper/css/free-mode";
-import { Navigation, FreeMode } from "swiper/modules";
-// EffectFade remove kiya — use nahi ho raha tha, extra KB load ho raha tha
+const PRODUCTS_PER_PAGE = 20;
 
-
-const FAQS = [
-  { q: "How fast is shipping?", a: "Metro cities: 1-2 days, others: 3-5 days with live tracking via SMS & email." },
-  { q: "Do you offer cash on delivery?", a: "Yes, COD is available on most pin codes with a nominal handling fee." },
-  { q: "Can I return a product?", a: "Yes, easy 7-day returns on eligible products. Start from My Orders page." },
-  { q: "Are my payments secure?", a: "100%. We use industry-standard SSL encryption and trusted payment gateways." },
+const HOME_FILTERS = [
+  { key: "all", label: "✨ All" },
+  { key: "sale", label: "🔥 On Sale" },
+  { key: "top", label: "⭐ 4★+ Rated" },
+  { key: "under499", label: "💰 Under ₹499" },
 ];
 
-const TIMER_LABELS = ["HRS", "MIN", "SEC"];
+const PERKS = [
+  {
+    icon: <LiaShippingFastSolid className="text-[17px]" />,
+    title: "Free Shipping",
+    sub: "On orders above ₹200",
+    color: "#0D9488",
+    bg: "linear-gradient(135deg, #F0FDFA, #ECFEFF)",
+    border: "rgba(13,148,136,0.22)",
+  },
+  {
+    icon: <FaBolt className="text-[13px]" />,
+    title: "15-Min Go Market",
+    sub: "Express nearby stores",
+    color: "#FF6B2B",
+    bg: "linear-gradient(135deg, #FFF7ED, #FFF1F2)",
+    border: "rgba(255,107,43,0.22)",
+  },
+  {
+    icon: <FiRotateCcw className="text-[14px]" />,
+    title: "7-Day Easy Returns",
+    sub: "Hassle-free refunds",
+    color: "#7C3AED",
+    bg: "linear-gradient(135deg, #F5F3FF, #EEF2FF)",
+    border: "rgba(124,58,237,0.22)",
+  },
+  {
+    icon: <FiShield className="text-[14px]" />,
+    title: "100% Secure Pay",
+    sub: "UPI, Cards & COD",
+    color: "#EC4899",
+    bg: "linear-gradient(135deg, #FDF2F8, #FFF7ED)",
+    border: "rgba(236,72,153,0.22)",
+  },
+];
 
-// 🎨 Colourful palette — har section / tab / card ko alag colour (CSS: style.css → .theme-*)
-const THEMES     = ["theme-orange", "theme-violet", "theme-teal", "theme-pink", "theme-blue", "theme-amber", "theme-green"];
-const TAB_COLORS = ["#FF6B2B", "#7C3AED", "#0D9488", "#EC4899", "#2563EB", "#D97706", "#059669"];
-
-// ✨ Scroll reveal — .scroll-reveal / .reveal-stagger elements jaise hi screen pe aate hain "visible" class lagti hai.
-// MutationObserver se baad mein load hone wale sections (API data ke baad) bhi automatically pakde jaate hain.
-const useScrollReveal = (rootRef) => {
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const targets = ".scroll-reveal, .reveal-stagger";
-
-    if (!("IntersectionObserver" in window)) {
-      const showAll = () => root.querySelectorAll(targets).forEach((el) => el.classList.add("visible"));
-      showAll();
-      const fallbackMo = new MutationObserver(showAll);
-      fallbackMo.observe(root, { childList: true, subtree: true });
-      return () => fallbackMo.disconnect();
+const mergeUniqueProducts = (prev, incoming) => {
+  const seen = new Set(prev.map((p) => String(p?._id || "")));
+  const merged = [...prev];
+  for (const item of incoming) {
+    const id = String(item?._id || "");
+    if (!id || !seen.has(id)) {
+      if (id) seen.add(id);
+      merged.push(item);
     }
-
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => {
-        if (e.isIntersecting) { e.target.classList.add("visible"); io.unobserve(e.target); }
-      }),
-      { threshold: 0.05, rootMargin: "0px 0px -6% 0px" }
-    );
-    const seen = new WeakSet();
-    let raf = 0;
-    const scan = () => {
-      raf = 0;
-      root.querySelectorAll(targets).forEach((el) => {
-        if (!seen.has(el)) { seen.add(el); io.observe(el); }
-      });
-    };
-    scan();
-    const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(scan); });
-    mo.observe(root, { childList: true, subtree: true });
-
-    return () => { mo.disconnect(); io.disconnect(); if (raf) cancelAnimationFrame(raf); };
-  }, [rootRef]);
-};
-const REVIEWS = [
-  { text: "Amazing quality and super fast delivery. Will definitely order again!", author: "Priya S.", location: "Mumbai", avatar: "P", rating: 5 },
-  { text: "Packaging was premium and product exactly as shown. No surprises at all!", author: "Rahul M.", location: "Delhi", avatar: "R", rating: 5 },
-  { text: "Customer support resolved my issue in under 10 minutes. Absolutely 5 stars!", author: "Anita K.", location: "Bangalore", avatar: "A", rating: 5 },
-];
-
-// ─── All Products Section ─────────────────────────────────────────────────────
-const PRODUCTS_PER_PAGE = 25;
-
-const AllProductsSection = () => {
-  const [allProducts, setAllProducts] = useState([]);
-  const [page, setPage]               = useState(1);
-  const [totalProducts, setTotalProducts] = useState(0);
-  const [loading, setLoading]         = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  // Page 1 — initial load
-  useEffect(() => {
-    fetchDataFromApi(`/api/product/getAllProducts?page=1&limit=${PRODUCTS_PER_PAGE}`)
-      .then(res => {
-        setAllProducts(res?.products || []);
-        setTotalProducts(res?.totalProducts ?? res?.total ?? 0);
-        setLoading(false);
-      });
-  }, []);
-
-  const handleLoadMore = () => {
-    const nextPage = page + 1;
-    setLoadingMore(true);
-    fetchDataFromApi(`/api/product/getAllProducts?page=${nextPage}&limit=${PRODUCTS_PER_PAGE}`)
-      .then(res => {
-        const newProducts = res?.products || [];
-        setAllProducts(prev => [...prev, ...newProducts]);
-        setTotalProducts(res?.totalProducts ?? res?.total ?? totalProducts);
-        setPage(nextPage);
-        setLoadingMore(false);
-      });
-  };
-
-  const hasMore = allProducts.length < totalProducts;
-
-  return (
-    <section className="py-6 theme-pink scroll-reveal" style={{ borderTop: "1.5px solid #FCE7F3", background: "linear-gradient(180deg, #FFF7FB 0%, #FFFFFF 45%)" }}>
-      <div className="container">
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h2 className="section-heading text-[17px] font-[800] text-gray-900 mb-0"
-              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>All Products</h2>
-            {!loading && (
-              <p className="text-[12px] text-gray-400 mt-0.5 mb-0">
-                Showing {allProducts.length} of {totalProducts} products
-              </p>
-            )}
-          </div>
-          <Link to="/products">
-            <button className="cta-orange group flex items-center gap-2 px-5 py-2.5 rounded-xl text-[12px] font-[700] text-white">
-              View All <span className="inline-flex items-center justify-center w-5 h-5 rounded-full" style={{ background: "rgba(255,255,255,0.2)" }}><MdArrowRightAlt size={15} /></span>
-            </button>
-          </Link>
-        </div>
-
-        {loading ? (
-          <ProductLoading />
-        ) : (
-          <>
-            <div className="reveal-stagger grid grid-cols-2 lg:grid-cols-5 gap-3">
-              {allProducts.map((item, index) => (
-                <Suspense key={item?._id || index} fallback={null}>
-                  <ProductItem item={item} />
-                </Suspense>
-              ))}
-            </div>
-
-            {hasMore && (
-              <div className="flex justify-center mt-6">
-                <button
-                  onClick={handleLoadMore}
-                  disabled={loadingMore}
-                  className="flex items-center gap-2 px-8 py-3 rounded-xl font-[700] text-[13px] transition-all active:scale-95"
-                  style={{
-                    background: loadingMore ? "#F5F5F5" : "linear-gradient(135deg, var(--a), var(--b))",
-                    color: loadingMore ? "#9CA3AF" : "#fff",
-                    boxShadow: loadingMore ? "none" : "0 6px 20px var(--glow)",
-                    border: "none",
-                    cursor: loadingMore ? "not-allowed" : "pointer",
-                  }}>
-                  {loadingMore ? (
-                    <>
-                      <span className="inline-block w-4 h-4 border-2 border-gray-300 border-t-gray-500 rounded-full animate-spin" />
-                      Loading...
-                    </>
-                  ) : (
-                    <>Load More <MdArrowRightAlt size={18} /></>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {!hasMore && totalProducts > 0 && (
-              <p className="text-center text-[12px] text-gray-400 mt-6 mb-0">
-                🎉 Saare products dekh liye! <Link to="/products" style={{ color: "var(--a)", fontWeight: 700 }}>Browse categories</Link>
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </section>
-  );
-};
-
-// ─── Featured Products Section (Infinite Scroll) ──────────────────────────────
-const FEATURED_PER_BATCH = 10;
-
-const FeaturedProductsSection = ({ featuredProducts, bannerList2Data }) => {
-  const [visibleCount, setVisibleCount] = useState(FEATURED_PER_BATCH);
-  const sentinelRef = useRef(null);
-
-  const allItems = featuredProducts || [];
-  const visibleItems = allItems.slice(0, visibleCount);
-  const hasMore = visibleCount < allItems.length;
-
-  // IntersectionObserver — jab sentinel dikhega, aur items load karo
-  useEffect(() => {
-    if (!hasMore || !sentinelRef.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setVisibleCount((prev) => Math.min(prev + FEATURED_PER_BATCH, allItems.length));
-        }
-      },
-      { rootMargin: "200px" }
-    );
-    observer.observe(sentinelRef.current);
-    return () => observer.disconnect();
-  }, [hasMore, allItems.length]);
-
-  // Reset visible count when data changes
-  useEffect(() => {
-    setVisibleCount(FEATURED_PER_BATCH);
-  }, [featuredProducts]);
-
-  return (
-    <section className="py-3 pb-5 theme-teal scroll-reveal">
-      <div className="container">
-        <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
-          <div>
-            <h2 className="section-heading text-[17px] font-[800] text-gray-900 flex-shrink-0 mb-0"
-              style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Featured Products</h2>
-            {allItems.length > 0 && (
-              <p className="text-[12px] text-gray-400 mt-0.5 mb-0">
-                Showing {visibleItems.length} of {allItems.length} featured products
-              </p>
-            )}
-          </div>
-          <Link to="/products" className="flex-shrink-0">
-            <button className="cta-orange group flex items-center gap-2 px-5 py-2.5 rounded-xl text-[12px] font-[700] text-white">
-              View All <span className="inline-flex items-center justify-center w-5 h-5 rounded-full group-hover:translate-x-0.5 transition-transform" style={{ background: "rgba(255,255,255,0.2)" }}><MdArrowRightAlt size={15} /></span>
-            </button>
-          </Link>
-        </div>
-
-        {allItems.length === 0 ? (
-          <ProductLoading />
-        ) : (
-          <>
-            <div className="reveal-stagger grid grid-cols-2 lg:grid-cols-5 gap-3">
-              {visibleItems.map((item, index) => (
-                <Suspense key={item?._id || index} fallback={null}>
-                  <ProductItem item={item} />
-                </Suspense>
-              ))}
-            </div>
-
-            {/* Sentinel element — triggers loading more */}
-            {hasMore && (
-              <div ref={sentinelRef} className="flex justify-center items-center py-8">
-                <div className="flex items-center gap-3">
-                  <span className="inline-block w-5 h-5 border-[2.5px] rounded-full animate-spin"
-                    style={{ borderColor: "var(--soft2)", borderTopColor: "var(--a)" }} />
-                  <span className="text-[12px] font-[600]" style={{ color: "var(--a)" }}>Loading more featured products...</span>
-                </div>
-              </div>
-            )}
-
-            {!hasMore && allItems.length > FEATURED_PER_BATCH && (
-              <p className="text-center text-[12px] text-gray-400 mt-6 mb-0">
-                ✨ Saare featured products dekh liye! <Link to="/products" style={{ color: "var(--a)", fontWeight: 700 }}>Browse more</Link>
-              </p>
-            )}
-          </>
-        )}
-
-        {bannerList2Data?.length !== 0 && (
-          <div className="mt-5">
-            <Suspense fallback={null}><AdsBannerSlider items={4} data={bannerList2Data} /></Suspense>
-          </div>
-        )}
-      </div>
-    </section>
-  );
+  }
+  return merged;
 };
 
 const Home = () => {
-  const [value, setValue]                       = useState(0);
-  const [homeSlidesData, setHomeSlidesData]     = useState([]);
-  const [popularProductsData, setPopularProductsData] = useState([]);
-  const [productsData, setAllProductsData]      = useState([]);
-  const [productsBanners, setProductsBanners]   = useState([]);
-  const [featuredProducts, setFeaturedProducts] = useState([]);
-  const [bannerV1Data, setBannerV1Data]         = useState([]);
-  const [bannerList2Data, setBannerList2Data]   = useState([]);
-  const [blogData, setBlogData]                 = useState([]);
-  const [randomCatProducts, setRandomCatProducts] = useState([]);
-  const [newsletterEmail, setNewsletterEmail]   = useState("");
-  const [newsletterMessage, setNewsletterMessage] = useState("");
-  const [couponMessage, setCouponMessage]       = useState("");
-  const [activeFaq, setActiveFaq]               = useState(0);
-  const [timeLeft, setTimeLeft]                 = useState({ hours: 0, minutes: 0, seconds: 0 });
-  const [initialLoading, setInitialLoading]     = useState(true);
+  const [homeSlidesData, setHomeSlidesData] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
+  const [totalProducts, setTotalProducts] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [quickFilter, setQuickFilter] = useState("all");
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
-  const context  = useAppContext();
-  const navigate = useNavigate();
-  const [showLoginPopup, setShowLoginPopup] = useState(false);
+  const pageRef = useRef(1);
+  const loadingMoreRef = useRef(false);
+  const sentinelRef = useRef(null);
+  const isMountedRef = useRef(true);
 
-  // Countdown timer
+  const context = useAppContext();
+
   useEffect(() => {
-    const nextMidnight = new Date();
-    nextMidnight.setHours(23, 59, 59, 999);
-    const timer = setInterval(() => {
-      const diff = nextMidnight - new Date();
-      if (diff <= 0) { setTimeLeft({ hours: 0, minutes: 0, seconds: 0 }); clearInterval(timer); return; }
-      setTimeLeft({
-        hours:   Math.floor((diff / (1000 * 60 * 60)) % 24),
-        minutes: Math.floor((diff / (1000 * 60)) % 60),
-        seconds: Math.floor((diff / 1000) % 60),
-      });
-    }, 1000);
-    return () => clearInterval(timer);
+    const onScroll = () => setShowScrollTop(window.scrollY > 450);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Scroll reveal (smooth animations)
-  const rootRef = useRef(null);
-  useScrollReveal(rootRef);
-
-  // ✅ FIX 4: Main data fetch — getAllProducts ek baar call ho raha tha?
-  // NAHI — pehle SAME API /getAllProducts DO baar call ho rahi thi!
-  // Ek page=1&limit=12 ke liye, ek bannerProducts ke liye — same data!
-  // Ab sirf ek call, dono ke liye same data use karo
   useEffect(() => {
-    let isMounted = true;
+    isMountedRef.current = true;
     window.scrollTo(0, 0);
+
     Promise.all([
       fetchDataFromApi("/api/homeSlides"),
-      fetchDataFromApi("/api/product/getAllProducts?page=1&limit=12"), // ✅ ek hi call
-      fetchDataFromApi("/api/product/getAllFeaturedProducts"),
-      fetchDataFromApi("/api/bannerV1"),
-      fetchDataFromApi("/api/bannerList2"),
-      fetchDataFromApi("/api/blog"),
-    ]).then(([slides, products, featured, bannerV1, bannerList2, blogs]) => {
-      if (!isMounted) return;
-      setHomeSlidesData(slides?.data || []);
-      setAllProductsData(products?.products || []);
-      setProductsBanners(products?.products || []); // ✅ same data reuse — duplicate call hata diya
-      setFeaturedProducts(featured?.products || []);
-      setBannerV1Data(bannerV1?.data || []);
-      setBannerList2Data(bannerList2?.data || []);
-      setBlogData(blogs?.blogs || []);
-      setInitialLoading(false); // ✅ Loading complete
-    }).catch(() => {
-      if (isMounted) setInitialLoading(false);
-    });
-    return () => { isMounted = false; };
+      fetchDataFromApi(`/api/product/getAllProducts?page=1&limit=${PRODUCTS_PER_PAGE}`),
+    ])
+      .then(([slides, productsRes]) => {
+        if (!isMountedRef.current) return;
+        const firstBatch = productsRes?.products || [];
+        const total = Number(productsRes?.totalProducts ?? productsRes?.total ?? firstBatch.length);
+
+        setHomeSlidesData(slides?.data || []);
+        setAllProducts(firstBatch);
+        setTotalProducts(total);
+        setPage(1);
+        pageRef.current = 1;
+        setHasMore(firstBatch.length > 0 && firstBatch.length < total);
+        setInitialLoading(false);
+      })
+      .catch(() => {
+        if (isMountedRef.current) setInitialLoading(false);
+      });
+
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
 
-  // Login popup
+  const loadMoreProducts = useCallback(() => {
+    if (loadingMoreRef.current || !hasMore) return;
+
+    const nextPage = pageRef.current + 1;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+
+    fetchDataFromApi(`/api/product/getAllProducts?page=${nextPage}&limit=${PRODUCTS_PER_PAGE}`)
+      .then((res) => {
+        if (!isMountedRef.current) return;
+        if (res?.error === true) {
+          setLoadMoreError(true);
+          return;
+        }
+        const newProducts = res?.products || [];
+        const nextTotal = Number(res?.totalProducts ?? res?.total ?? totalProducts);
+
+        setAllProducts((prev) => {
+          const merged = mergeUniqueProducts(prev, newProducts);
+          setHasMore(newProducts.length > 0 && merged.length < nextTotal);
+          return merged;
+        });
+        setTotalProducts(nextTotal);
+        setPage(nextPage);
+        pageRef.current = nextPage;
+      })
+      .catch(() => {
+        if (isMountedRef.current) setLoadMoreError(true);
+      })
+      .finally(() => {
+        loadingMoreRef.current = false;
+        if (isMountedRef.current) setLoadingMore(false);
+      });
+  }, [hasMore, totalProducts]);
+
   useEffect(() => {
-    if (context?.isLogin === false) {
-      const t = setTimeout(() => setShowLoginPopup(true), 900);
-      return () => clearTimeout(t);
+    const node = sentinelRef.current;
+    if (initialLoading || !hasMore || loadMoreError || !node) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMoreRef.current) {
+          loadMoreProducts();
+        }
+      },
+      { rootMargin: "550px" }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [initialLoading, hasMore, loadMoreError, loadMoreProducts, page]);
+
+  const filterCounts = useMemo(
+    () => ({
+      all: allProducts.length,
+      sale: allProducts.filter((p) => Number(p?.discount || 0) > 0 || Number(p?.oldPrice || 0) > Number(p?.price || 0)).length,
+      top: allProducts.filter((p) => Number(p?.rating || 0) >= 4).length,
+      under499: allProducts.filter((p) => Number(p?.price || 0) > 0 && Number(p?.price || 0) <= 499).length,
+    }),
+    [allProducts]
+  );
+
+  const displayedProducts = useMemo(() => {
+    if (quickFilter === "sale") {
+      return allProducts.filter((p) => Number(p?.discount || 0) > 0 || Number(p?.oldPrice || 0) > Number(p?.price || 0));
     }
-    setShowLoginPopup(false);
-  }, [context?.isLogin]);
-
-  // Popular products by first category
-  useEffect(() => {
-    if (!context?.catData?.length) return;
-    fetchDataFromApi(`/api/product/getAllProductsByCatId/${context.catData[0]?._id}`)
-      .then((res) => { if (res?.error === false) setPopularProductsData(res?.products); });
-
-    // ✅ FIX 5: getRandomProducts — pehle har fetch pe setRandomCatProducts([...filterData])
-    // call hoti thi — matlab 4 alag state updates, 4 re-renders.
-    // Ab Promise.all se sab ek saath, sirf 1 re-render
-    const catIds = context.catData
-      .map((_, i) => i).filter(i => i !== 0)
-      .sort(() => Math.random() - 0.5).slice(0, 4);
-
-    Promise.all(
-      catIds.map(i =>
-        fetchDataFromApi(`/api/product/getAllProductsByCatId/${context.catData[i]?._id}`)
-          .then(res => ({ catName: context.catData[i]?.name, data: res?.products || [] }))
-      )
-    ).then(results => setRandomCatProducts(results.filter(r => r.data.length > 0)));
-  }, [context?.catData]);
-
-  const handleChange = useCallback((_, newValue) => setValue(newValue), []);
-
-  const filterByCatId = useCallback((id) => {
-    setPopularProductsData([]);
-    fetchDataFromApi(`/api/product/getAllProductsByCatId/${id}`)
-      .then((res) => { if (res?.error === false) setPopularProductsData(res?.products); });
-  }, []);
-
-  // ✅ FIX 6: searchTerm — remove kiya, pehle filteredProducts bana raha tha
-  // lekin koi search input is component mein nahi tha — dead code tha
-  const filteredProducts = useMemo(() => productsData, [productsData]);
-
-
-  const copyCouponCode = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText("SAVE20");
-      setCouponMessage("✓ Copied: SAVE20");
-      setTimeout(() => setCouponMessage(""), 2500);
-    } catch {
-      setCouponMessage("Copy manually: SAVE20");
+    if (quickFilter === "top") {
+      return allProducts.filter((p) => Number(p?.rating || 0) >= 4);
     }
-  }, []);
-
-  const subscribeNewsletter = useCallback((e) => {
-    e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(newsletterEmail)) {
-      setNewsletterMessage("Please enter a valid email address."); return;
+    if (quickFilter === "under499") {
+      return allProducts.filter((p) => Number(p?.price || 0) > 0 && Number(p?.price || 0) <= 499);
     }
-    setNewsletterMessage("🎉 You're subscribed! Check your inbox for exclusive deals.");
-    setNewsletterEmail("");
-  }, [newsletterEmail]);
+    return allProducts;
+  }, [allProducts, quickFilter]);
 
   return (
-    <div ref={rootRef} className="home-root" style={{ background: "#ffffff" }}>
-
-      {/* ✅ Initial Page Loading Skeleton */}
+    <div className="home-root" style={{ background: "#ffffff" }}>
       {initialLoading && <HomePageSkeleton />}
 
-      {/* ✅ Actual Content - Only show when loading is complete */}
       {!initialLoading && (
         <>
-          {/* ─── Login Popup ─────────────────────────────────────────────────── */}
-          {showLoginPopup && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center px-4" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)" }}>
-          <div className="popup-card w-full max-w-[420px] rounded-2xl overflow-hidden shadow-2xl">
-            <div className="relative overflow-hidden p-7" style={{ background: "linear-gradient(135deg, #FF6B2B 0%, #EC4899 55%, #7C3AED 100%)" }}>
-              <div className="float-1 absolute top-3 right-6 w-20 h-20 rounded-full opacity-20" style={{ background: "rgba(255,255,255,0.4)" }} />
-              <div className="float-2 absolute bottom-2 right-16 w-10 h-10 rounded-full opacity-15" style={{ background: "rgba(255,255,255,0.3)" }} />
-              <div className="absolute -bottom-8 -left-8 w-32 h-32 rounded-full opacity-10" style={{ background: "white" }} />
-              <span className="inline-block text-[10px] uppercase tracking-[0.18em] px-3 py-1 rounded-full mb-4 text-white font-[600]" style={{ background: "rgba(255,255,255,0.2)", border: "1px solid rgba(255,255,255,0.3)" }}>Welcome</span>
-              <h3 className="text-[20px] font-[800] text-white leading-tight mb-2" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Exclusive access<br/>awaits you ✨</h3>
-              <p className="text-[13px] mb-0" style={{ color: "rgba(255,255,255,0.85)" }}>Login for faster checkout, wishlist sync, premium offers & smart order tracking.</p>
-            </div>
-            <div className="p-6 bg-white">
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-3">
-                <button className="h-[46px] rounded-xl font-[700] text-[13px] text-white transition-all cta-orange"
-                  onClick={() => { setShowLoginPopup(false); navigate("/login"); }}>Login Now</button>
-                {/* <button className="h-[46px] rounded-xl font-[700] text-[13px] transition-all cta-outline"
-                  onClick={() => { setShowLoginPopup(false); navigate("/register"); }}>Register</button> */}
-              </div>
-              <button className="w-full text-[12px] py-1 transition-colors text-gray-400 hover:text-gray-600"
-                onClick={() => setShowLoginPopup(false)}>Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── HERO BANNER ─────────────────────────────────────────────────── */}
-      <section className="hero-bg relative overflow-hidden anim-hero">
-        <span className="aurora-blob aurora-1" aria-hidden="true" />
-        <span className="aurora-blob aurora-2" aria-hidden="true" />
-        <span className="aurora-blob aurora-3" aria-hidden="true" />
-        {homeSlidesData?.length > 0 && (
-          <Suspense fallback={<div className="mx-3 sm:mx-4 lg:mx-6 h-[120px] sm:h-[180px] lg:h-[230px] rounded-xl bg-gray-100 animate-pulse" aria-hidden="true" />}>
-            <HomeSlider data={homeSlidesData} />
-          </Suspense>
-        )}
-      </section>
-
-      {/* ─── Category Slider ─────────────────────────────────────────────── */}
-      {context?.catData?.length !== 0 && (
-        <div className="cat-strip">
-          <Suspense fallback={null}>
-            <HomeCatSlider data={context?.catData} />
-          </Suspense>
-        </div>
-      )}
-
-      {/* <GoMarketPromoCard /> */}
-
-      {/* ─── Popular Products ────────────────────────────────────────────── */}
-      <section className="py-6 theme-orange scroll-reveal">
-        <div className="container">
-          <div className="flex items-start justify-between gap-3 mb-5 flex-wrap">
-            <h2 className="section-heading text-[17px] font-[800] text-gray-900 flex-shrink-0" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Popular Products</h2>
-            <Link to="/products" className="flex-shrink-0">
-              <button className="cta-orange group flex items-center gap-2 px-5 py-2.5 rounded-xl text-[12px] font-[700] text-white">
-                View All <span className="inline-flex items-center justify-center w-5 h-5 rounded-full" style={{ background: "rgba(255,255,255,0.2)" }}><MdArrowRightAlt size={15} /></span>
-              </button>
-            </Link>
-            {/* ✅ FIX 8: Tabs — MUI Tabs import hata diya, native buttons use karo
-                MUI Tabs bohot heavy hain sirf category filter ke liye */}
-            <div className="w-full flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-              {context?.catData?.map((cat, index) => (
-                <button key={index}
-                  onClick={() => { setValue(index); filterByCatId(cat?._id); }}
-                  className="tab-pill flex-shrink-0 text-[12px] px-3.5 py-1.5 rounded-full"
-                  style={{ "--tab": TAB_COLORS[index % TAB_COLORS.length] }}
-                  data-active={value === index}>
-                  {cat?.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          {popularProductsData?.length === 0
-            ? <ProductLoading />
-            : (
-              <div className="reveal-stagger grid grid-cols-2 lg:grid-cols-5 gap-3">
-                {popularProductsData.slice(0, 8).map((item, index) => (
-                  <Suspense key={item?._id || index} fallback={null}>
-                    <ProductItem item={item} />
-                  </Suspense>
-                ))}
-              </div>
-            )
-          }
-        </div>
-      </section>
-
-      {/* ─── Flash Sale Banner ───────────────────────────────────────────── */}
-      {/* <section className="py-4 bg-white scroll-reveal">
-        <div className="container">
-          <div className="promo-gradient relative overflow-hidden rounded-2xl px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 flex-wrap"
-            style={{ boxShadow: "0 12px 40px rgba(236,72,153,0.28)" }}>
-            <div className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-10 pointer-events-none" style={{ background: "white", transform: "translate(30%, -30%)" }} />
-            <div className="dot-pattern absolute inset-0 opacity-30 pointer-events-none rounded-2xl" />
-            <div className="relative z-10">
-              <div className="flex items-center gap-2 mb-1">
-                <FaBolt className="text-yellow-200 text-[13px]" />
-                <span className="text-[10px] uppercase tracking-[0.18em] text-white/80 font-[600]">Limited time</span>
-              </div>
-              <h3 className="text-[18px] font-[800] text-white mb-0.5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Flash Sale ends tonight 🔥</h3>
-              <p className="text-[12px] text-white/80 mb-0">Hurry up — prices reset at midnight!</p>
-            </div>
-            <div className="relative z-10 flex items-center gap-3">
-              {[{ val: timeLeft.hours, label: TIMER_LABELS[0] }, { val: timeLeft.minutes, label: TIMER_LABELS[1] }, { val: timeLeft.seconds, label: TIMER_LABELS[2] }]
-                .map((t, idx) => (
-                  <React.Fragment key={idx}>
-                    {idx !== 0 && <span className="text-white/50 text-[16px] font-light mb-3">:</span>}
-                    <div className="flex flex-col items-center gap-1">
-                      <div className="timer-digit w-14 h-14 rounded-xl flex items-center justify-center text-[17px]"
-                        style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.15)" }}>
-                        {String(t.val).padStart(2, "0")}
-                      </div>
-                      <span className="text-[9px] uppercase tracking-widest text-white/70">{t.label}</span>
-                    </div>
-                  </React.Fragment>
-                ))}
-            </div>
-            <div className="relative z-10">
-              <button onClick={copyCouponCode} className="flex items-center gap-2 px-5 py-3 rounded-xl font-[700] text-[13px] transition-all hover:scale-105 active:scale-95"
-                style={{ background: "white", color: "#7C3AED", boxShadow: "0 4px 14px rgba(0,0,0,0.15)" }}>
-                Copy SAVE20 <FaRegCopy />
-              </button>
-              {couponMessage && <p className="text-[12px] text-white/90 mt-1.5 mb-0 font-[600]">{couponMessage}</p>}
-            </div>
-          </div>
-        </div>
-      </section> */}
-
-      {/* ─── Product Banner V2 + Side Banners ───────────────────────────── */}
-      <section className="py-4 pt-0 bg-white scroll-reveal">
-        <div className="container flex flex-col lg:flex-row gap-5">
-          <div className="w-full lg:w-[70%]">
-            {productsBanners?.length > 0 && (
-              <Suspense fallback={null}><HomeBannerV2 data={productsBanners} /></Suspense>
-            )}
-          </div>
-          <div className="w-full lg:w-[30%] flex items-center gap-4 justify-between flex-row lg:flex-col">
-            {bannerV1Data?.length > 1 ? (
-              <Suspense fallback={null}>
-                <BannerBoxV2 image={bannerV1Data[bannerV1Data.length - 1]?.images[0]} item={bannerV1Data[bannerV1Data.length - 1]} />
-                <BannerBoxV2 image={bannerV1Data[bannerV1Data.length - 2]?.images[0]} item={bannerV1Data[bannerV1Data.length - 2]} />
+          {/* ─── HERO BANNER ─────────────────────────────────────────────── */}
+          <section className="hero-bg relative overflow-hidden anim-hero">
+            <span className="aurora-blob aurora-1" aria-hidden="true" />
+            <span className="aurora-blob aurora-2" aria-hidden="true" />
+            <span className="aurora-blob aurora-3" aria-hidden="true" />
+            {homeSlidesData?.length > 0 && (
+              <Suspense
+                fallback={
+                  <div className="container py-2.5 lg:py-3">
+                    <div
+                      className="w-full h-[165px] sm:h-[240px] lg:h-[320px] xl:h-[350px] rounded-[6px] bg-slate-100 animate-pulse"
+                      aria-hidden="true"
+                    />
+                  </div>
+                }
+              >
+                <HomeSlider data={homeSlidesData} />
               </Suspense>
-            ) : <BannerLoading />}
-          </div>
-        </div>
-      </section>
+            )}
+          </section>
 
-      {/* ─── Shipping Banner ─────────────────────────────────────────────── */}
-      
-
-      {/* ─── Latest Products ─────────────────────────────────────────────── */}
-      <section className="py-5 pt-0 theme-violet scroll-reveal">
-        <div className="container">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="section-heading text-[17px] font-[800] text-gray-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Latest Products</h2>
-            <Link to="/products">
-              <button className="btn-soft flex items-center gap-1.5 text-[12px] font-[600] px-4 py-2.5 rounded-xl"
-                
-                
-                >
-                View All <MdArrowRightAlt size={18} />
-              </button>
-            </Link>
-          </div>
-          {filteredProducts?.length === 0
-            ? <ProductLoading />
-            : (
-              <div className="reveal-stagger grid grid-cols-2 lg:grid-cols-5 gap-3">
-                {filteredProducts.slice(0, 8).map((item, index) => (
-                  <Suspense key={item?._id || index} fallback={null}>
-                    <ProductItem item={item} />
-                  </Suspense>
-                ))}
-              </div>
-            )
-          }
-        </div>
-      </section>
-      <GoMarketPromoCard />
-
-      {/* timer */}
-      <section className="py-4 bg-white scroll-reveal">
-        <div className="container">
-          <div className="promo-gradient relative overflow-hidden rounded-2xl px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 flex-wrap"
-            style={{ boxShadow: "0 12px 40px rgba(236,72,153,0.28)" }}>
-            <div className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-10 pointer-events-none" style={{ background: "white", transform: "translate(30%, -30%)" }} />
-            <div className="dot-pattern absolute inset-0 opacity-30 pointer-events-none rounded-2xl" />
-            <div className="relative z-10">
-              <div className="flex items-center gap-2 mb-1">
-                <FaBolt className="text-yellow-200 text-[13px]" />
-                <span className="text-[10px] uppercase tracking-[0.18em] text-white/80 font-[600]">Limited time</span>
-              </div>
-              <h3 className="text-[18px] font-[800] text-white mb-0.5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Flash Sale ends tonight 🔥</h3>
-              <p className="text-[12px] text-white/80 mb-0">Hurry up — prices reset at midnight!</p>
-            </div>
-            <div className="relative z-10 flex items-center gap-3">
-              {[{ val: timeLeft.hours, label: TIMER_LABELS[0] }, { val: timeLeft.minutes, label: TIMER_LABELS[1] }, { val: timeLeft.seconds, label: TIMER_LABELS[2] }]
-                .map((t, idx) => (
-                  <React.Fragment key={idx}>
-                    {idx !== 0 && <span className="text-white/50 text-[16px] font-light mb-3">:</span>}
-                    <div className="flex flex-col items-center gap-1">
-                      <div className="timer-digit w-14 h-14 rounded-xl flex items-center justify-center text-[17px]"
-                        style={{ boxShadow: "0 4px 16px rgba(0,0,0,0.15)" }}>
-                        {String(t.val).padStart(2, "0")}
-                      </div>
-                      <span className="text-[9px] uppercase tracking-widest text-white/70">{t.label}</span>
-                    </div>
-                  </React.Fragment>
-                ))}
-            </div>
-            <div className="relative z-10">
-              <button onClick={copyCouponCode} className="flex items-center gap-2 px-5 py-3 rounded-xl font-[700] text-[13px] transition-all hover:scale-105 active:scale-95"
-                style={{ background: "white", color: "#7C3AED", boxShadow: "0 4px 14px rgba(0,0,0,0.15)" }}>
-                Copy SAVE20 <FaRegCopy />
-              </button>
-              {couponMessage && <p className="text-[12px] text-white/90 mt-1.5 mb-0 font-[600]">{couponMessage}</p>}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Shipping Banner ─────────────────────────────────────────────── */}
-      <section className="py-4 pt-0 bg-white scroll-reveal">
-        <div className="container">
-          <div className="shipping-banner theme-teal relative overflow-hidden rounded-2xl" style={{ minHeight: "280px" }}>
-            {/* ✅ FIX 9: Unsplash image — loading lazy + width/height for CLS */}
-            <img src="https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?q=80&w=1200&auto=format&fit=crop"
-              alt="Fast delivery" loading="lazy" width="1200" height="280"
-              className="shipping-banner-img absolute inset-0 w-full h-full object-cover scale-[1.02]"
-            />
-            <div className="absolute inset-0" style={{ background: "linear-gradient(100deg, rgba(15,23,60,0.9) 0%, rgba(20,60,90,0.62) 55%, rgba(124,58,237,0.2) 100%)" }} />
-            <div className="absolute bottom-0 left-0 right-0 h-1 opacity-60" style={{ background: "linear-gradient(90deg, #FF6B2B, #EC4899, #7C3AED, #0EA5E9, transparent)" }} />
-            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8 px-7 md:px-14 py-10 text-white">
-              <div className="flex items-start gap-5 max-w-[560px]">
-                <div className="pulse-ring flex-shrink-0 w-14 h-14 rounded-full flex items-center justify-center" style={{ background: "linear-gradient(135deg, #14B8A6, #0EA5E9)" }}>
-                  <LiaShippingFastSolid className="text-[22px]" />
-                </div>
-                <div>
-                  <span className="text-[10px] uppercase tracking-[0.18em] text-white/50 mb-2 block">Delivery promise</span>
-                  <h2 className="text-[18px] md:text-[28px] font-[800] leading-tight mb-3" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Free & Fast<br />Shipping</h2>
-                  <p className="text-[13px] md:text-[13px] leading-relaxed mb-0" style={{ color: "rgba(255,255,255,0.6)" }}>
-                    First order & all orders above ₹200 — safe packaging, fast dispatch & trusted delivery partners.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col items-center md:items-end gap-4 flex-shrink-0">
-                <div className="text-center md:text-right">
-                  <span className="block text-[10px] uppercase tracking-widest text-white/40 mb-1">starting from</span>
-                  <p className="text-[30px] md:text-[40px] font-[900] leading-none mb-0" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", color: "#5EEAD4" }}>₹200*</p>
-                </div>
-                <Link to="/products">
-                  <button className="cta-orange h-[46px] px-8 rounded-xl font-[700] text-[13px] text-white">Shop Now</button>
-                </Link>
-              </div>
-            </div>
-          </div>
-          {bannerV1Data?.length !== 0 && (
-            <div className="mt-4">
-              <Suspense fallback={null}><AdsBannerSliderV2 items={4} data={bannerV1Data} /></Suspense>
+          {/* ─── Category Slider ─────────────────────────────────────────── */}
+          {context?.catData?.length !== 0 && (
+            <div className="cat-strip">
+              <Suspense fallback={null}>
+                <HomeCatSlider data={context?.catData} />
+              </Suspense>
             </div>
           )}
-        </div>
-      </section>
 
-
-      {/* ─── Featured Products (Infinite Scroll) ───────────────────────── */}
-      <FeaturedProductsSection
-        featuredProducts={featuredProducts}
-        bannerList2Data={bannerList2Data}
-      />
-
-      {/* ─── Random Category Products ────────────────────────────────────── */}
-      {randomCatProducts?.map((productRow, index) => {
-        if (!productRow?.catName || !productRow?.data?.length) return null;
-        return (
-          <section className={`py-3 pt-0 bg-white scroll-reveal ${THEMES[(index + 3) % THEMES.length]}`} key={index}>
+          {/* ─── Quick Trust / Perks Ribbon ──────────────────────────────── */}
+          <section className="py-2.5 bg-white border-b border-slate-100">
             <div className="container">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="section-heading text-[16px] font-[800] text-gray-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{productRow.catName}</h2>
-                {productRow.data.length > 6 && (
-                  <Link to={`products?catId=${productRow.data[0]?.catId}`}>
-                    <button className="btn-soft flex items-center gap-1.5 text-[12px] font-[600] px-4 py-2 rounded-xl"
-                      >
-                      View All <MdArrowRightAlt size={18} />
-                    </button>
-                  </Link>
-                )}
-              </div>
-              <Suspense fallback={<ProductLoading />}>
-                <div className="reveal-stagger grid grid-cols-2 lg:grid-cols-5 gap-3">
-                  {productRow.data.slice(0, 8).map((item, idx) => (
-                    <Suspense key={item?._id || idx} fallback={null}>
-                      <ProductItem item={item} />
-                    </Suspense>
-                  ))}
-                </div>
-              </Suspense>
-            </div>
-          </section>
-        );
-      })}
-
-      {/* ─── All Products ────────────────────────────────────────────────── */}
-      <AllProductsSection />
-
-      {/* ─── Reviews ─────────────────────────────────────────────────────── */}
-      <section className="py-6 bg-white scroll-reveal">
-        <div className="container">
-          <div className="rounded-2xl p-6 lg:p-8" style={{ background: "linear-gradient(135deg, #FFF7ED 0%, #F5F3FF 50%, #ECFEFF 100%)", border: "1.5px solid rgba(124,58,237,0.12)" }}>
-            <div className="flex items-center gap-3 mb-6">
-              <h3 className="section-heading text-[17px] font-[800] text-gray-900 mb-0" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>What Our Customers Say</h3>
-            </div>
-            <div className="grid md:grid-cols-3 gap-4">
-              {REVIEWS.map((review, index) => (
-                <div key={index} className={`review-card bg-white rounded-2xl p-5 ${THEMES[(index + 1) % THEMES.length]}`} style={{ border: "1.5px solid var(--soft2)", borderTop: "3px solid var(--a)", boxShadow: "0 4px 16px var(--soft)" }}>
-                  <div className="flex gap-0.5 mb-3">
-                    {[...Array(review.rating)].map((_, i) => <FaStar key={i} className="text-[12px]" style={{ color: "#f59e0b" }} />)}
-                  </div>
-                  <p className="text-[13px] text-gray-700 leading-relaxed mb-4">"{review.text}"</p>
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-[12px] font-[800] text-white flex-shrink-0"
-                      style={{ background: "linear-gradient(135deg, var(--a), var(--b))" }}>{review.avatar}</div>
-                    <div>
-                      <span className="text-[12px] font-[700] text-gray-800 block">{review.author}</span>
-                      <span className="text-[10px] text-gray-400">{review.location}</span>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                {PERKS.map((perk) => (
+                  <div
+                    key={perk.title}
+                    className="perk-pill flex items-center gap-2.5 py-2 px-3 rounded-[5px]"
+                    style={{ "--perk-bg": perk.bg, "--perk-border": perk.border }}
+                  >
+                    <span
+                      className="w-8 h-8 rounded-[4px] flex items-center justify-center flex-shrink-0 bg-white shadow-sm"
+                      style={{ color: perk.color, border: `1px solid ${perk.border}` }}
+                    >
+                      {perk.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-[700] text-gray-900 leading-tight truncate">{perk.title}</div>
+                      <div className="text-[10px] text-gray-500 leading-tight truncate">{perk.sub}</div>
                     </div>
                   </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* ─── All Products (Quick Filters + Smooth Infinite Scroll) ────── */}
+          <section
+            className="py-4 pb-10 theme-orange"
+            style={{ background: "linear-gradient(180deg, #FFFBF7 0%, #FFFFFF 35%)" }}
+          >
+            <div className="container">
+              <div className="flex items-center justify-between gap-3 mb-2.5 flex-wrap">
+                <div>
+                  <h2
+                    className="section-heading text-[15px] font-[800] text-gray-900 mb-0"
+                    style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+                  >
+                    All Products
+                  </h2>
+                  <p className="text-[11px] text-gray-400 mt-0.5 mb-0">
+                    Showing {displayedProducts.length} of {totalProducts} products
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Newsletter ──────────────────────────────────────────────────── */}
-      <section className="py-4 bg-white scroll-reveal">
-        <div className="container">
-          <div className="promo-gradient-2 relative overflow-hidden rounded-2xl p-6 lg:p-10" style={{ boxShadow: "0 16px 48px rgba(59,130,246,0.28)" }}>
-            <div className="float-1 absolute top-0 right-10 w-56 h-56 rounded-full opacity-15 pointer-events-none" style={{ background: "white", filter: "blur(30px)" }} />
-            <div className="dot-pattern absolute inset-0 opacity-20 pointer-events-none rounded-2xl" />
-            <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-              <div>
-                <span className="inline-block text-[10px] uppercase tracking-[0.22em] mb-3 px-3 py-1 rounded-full text-white font-[600]"
-                  style={{ background: "rgba(255,255,255,0.2)", border: "1px solid rgba(255,255,255,0.3)" }}>Stay updated</span>
-                <h3 className="text-[18px] lg:text-[22px] font-[800] text-white mb-1.5" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Exclusive deals, just for you 🎁</h3>
-                <p className="text-[13px] mb-0" style={{ color: "rgba(255,255,255,0.85)" }}>Join our newsletter and never miss a flash sale or drop.</p>
-              </div>
-              <div className="w-full lg:w-[440px]">
-                <form onSubmit={subscribeNewsletter} className="flex gap-2">
-                  <input type="email" value={newsletterEmail} onChange={(e) => setNewsletterEmail(e.target.value)}
-                    placeholder="Enter your email address" className="newsletter-input flex-1 rounded-xl px-4 py-3 text-[13px] text-gray-800 bg-white"
-                    style={{ border: "2px solid rgba(255,255,255,0.5)", outline: "none" }} />
-                  <button type="submit" className="px-5 py-3 rounded-xl font-[700] text-[13px] flex-shrink-0 transition-all hover:scale-105"
-                    style={{ background: "white", color: "#7C3AED", boxShadow: "0 4px 14px rgba(0,0,0,0.15)" }}>Subscribe</button>
-                </form>
-                {newsletterMessage && <p className="text-[12px] mt-2 mb-0 text-white font-[600]">{newsletterMessage}</p>}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── FAQ ─────────────────────────────────────────────────────────── */}
-      <section className="py-6 bg-white scroll-reveal">
-        <div className="container">
-          <div className="max-w-3xl mx-auto">
-            <div className="text-center mb-7">
-              <h3 className="text-[18px] font-[800] text-gray-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>Frequently Asked Questions</h3>
-              <p className="text-[13px] text-gray-500 mt-1">Everything you need to know about shopping with us.</p>
-            </div>
-            <div className="space-y-3">
-              {FAQS.map((item, index) => (
-                <div key={index} className={`faq-item rounded-2xl overflow-hidden ${THEMES[index % THEMES.length]}`}
-                  data-open={activeFaq === index}>
-                  <button onClick={() => setActiveFaq(activeFaq === index ? -1 : index)}
-                    className="w-full text-left font-[700] text-[13px] text-gray-800 flex justify-between items-center px-5 py-4 transition-all"
-                    style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                    {item.q}
-                    <span className="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[16px] font-[400] transition-all"
-                      style={{ background: activeFaq === index ? "linear-gradient(135deg, var(--a), var(--b))" : "#F1F3F5", color: activeFaq === index ? "white" : "#9CA3AF", transform: activeFaq === index ? "rotate(45deg)" : "rotate(0)" }}>+</span>
+                <Link to="/products">
+                  <button className="cta-orange group flex items-center gap-1.5 px-3.5 py-1.5 rounded-[5px] text-[11px] font-[700] text-white">
+                    View All
+                    <span
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-[3px]"
+                      style={{ background: "rgba(255,255,255,0.22)" }}
+                    >
+                      <MdArrowRightAlt size={13} />
+                    </span>
                   </button>
-                  <div className={`faq-answer ${activeFaq === index ? "open" : ""}`}>
-                    <p className="text-[13px] text-gray-500 px-5 pb-5 mb-0 leading-relaxed">{item.a}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+                </Link>
+              </div>
 
-      {/* ─── Blog ────────────────────────────────────────────────────────── */}
-      {blogData?.length !== 0 && (
-        <section className="py-6 pb-10 theme-amber scroll-reveal blogSection" style={{ borderTop: "1.5px solid #FEF3C7", background: "linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 45%)" }}>
-          <div className="container">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="section-heading text-[17px] font-[800] text-gray-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>From The Blog</h2>
+              {/* Quick Filter Strip */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {HOME_FILTERS.map((f) => {
+                  const active = quickFilter === f.key;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setQuickFilter(f.key)}
+                      className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[4px] text-[11.5px] font-[700] whitespace-nowrap flex-shrink-0 border cursor-pointer transition-all ${
+                        active
+                          ? "text-white border-transparent shadow-sm"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300"
+                      }`}
+                      style={
+                        active
+                          ? { background: "linear-gradient(135deg, #0f172a, #312e81)" }
+                          : undefined
+                      }
+                    >
+                      <span>{f.label}</span>
+                      <span
+                        className={`text-[10px] font-[800] px-1.5 py-[1px] rounded-[3px] ${
+                          active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {filterCounts[f.key]}
+                      </span>
+                    </button>
+                  );
+                })}
+                <Link
+                  to="/go-market"
+                  className="inline-flex items-center gap-1 h-[30px] px-3 rounded-[4px] text-[11.5px] font-[800] whitespace-nowrap flex-shrink-0 text-white no-underline shadow-sm"
+                  style={{ background: "linear-gradient(135deg, #f97316, #ec4899)" }}
+                >
+                  <FaBolt size={10} /> Go Market →
+                </Link>
+              </div>
+
+              {allProducts.length === 0 ? (
+                <ProductLoading count={PRODUCTS_PER_PAGE} />
+              ) : displayedProducts.length === 0 ? (
+                <div className="bg-white border border-dashed border-slate-300 rounded-[6px] py-10 px-4 text-center">
+                  <p className="text-[13.5px] font-[700] text-slate-700 mb-2">
+                    Abhi load hue products me ye filter match nahi hua.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQuickFilter("all")}
+                    className="h-8 px-4 rounded-[5px] border-0 text-white text-[12px] font-[700] cursor-pointer"
+                    style={{ background: "linear-gradient(135deg, #4f46e5, #ec4899)" }}
+                  >
+                    Show All Products
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 lg:gap-3">
+                    {displayedProducts.map((item, index) => (
+                      <ProductItem key={item?._id || index} item={item} />
+                    ))}
+                  </div>
+
+                  {hasMore && (
+                    <div ref={sentinelRef} className="flex justify-center items-center py-6">
+                      {loadingMore ? (
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="inline-block w-4 h-4 border-[2.5px] rounded-full animate-spin"
+                            style={{ borderColor: "var(--soft2)", borderTopColor: "var(--a)" }}
+                          />
+                          <span className="text-[11.5px] font-[600]" style={{ color: "var(--a)" }}>
+                            Loading more products...
+                          </span>
+                        </div>
+                      ) : loadMoreError ? (
+                        <button
+                          type="button"
+                          onClick={loadMoreProducts}
+                          className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[5px] border border-rose-200 bg-rose-50 text-rose-700 text-[12px] font-[700] cursor-pointer"
+                        >
+                          <MdRefresh size={15} /> Failed to load — Retry
+                        </button>
+                      ) : (
+                        <span className="h-4" aria-hidden="true" />
+                      )}
+                    </div>
+                  )}
+
+                  {!hasMore && totalProducts > 0 && (
+                    <p className="text-center text-[11.5px] text-gray-400 mt-6 mb-0">
+                      Saare {totalProducts} products dekh liye!{" "}
+                      <Link to="/products" style={{ color: "var(--a)", fontWeight: 700 }}>
+                        Browse categories
+                      </Link>
+                    </p>
+                  )}
+                </>
+              )}
             </div>
-            <Swiper slidesPerView={4} spaceBetween={20} navigation={context?.windowWidth < 992 ? false : true}
-              modules={[Navigation, FreeMode]} freeMode
-              breakpoints={{ 250: { slidesPerView: 1, spaceBetween: 12 }, 500: { slidesPerView: 2, spaceBetween: 16 }, 700: { slidesPerView: 3, spaceBetween: 18 }, 1100: { slidesPerView: 4, spaceBetween: 20 } }}
-              className="blogSlider">
-              {blogData.slice().reverse().map((item, index) => (
-                <SwiperSlide key={index}>
-                  <Suspense fallback={null}><BlogItem item={item} /></Suspense>
-                </SwiperSlide>
-              ))}
-            </Swiper>
-          </div>
-        </section>
-      )}
+          </section>
         </>
+      )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Scroll to top"
+          className="fixed right-4 bottom-[74px] lg:bottom-6 z-[90] w-9 h-9 rounded-[5px] border-0 text-white flex items-center justify-center cursor-pointer shadow-lg"
+          style={{ background: "linear-gradient(135deg, #4f46e5, #ec4899)" }}
+        >
+          <FiArrowUp size={17} />
+        </button>
       )}
     </div>
   );

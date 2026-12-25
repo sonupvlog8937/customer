@@ -2,56 +2,37 @@ import React from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
-import 'swiper/css/free-mode';
+import "swiper/css/free-mode";
 
 import { Navigation, FreeMode } from "swiper/modules";
 import ProductItem from "../ProductItem";
 import { useAppContext } from "../../hooks/useAppContext";
 
-const ProductsSlider = (props) => {
-
+const ProductsSlider = ({ data = [], items = 5 }) => {
   const context = useAppContext();
+  if (!Array.isArray(data) || data.length === 0) return null;
 
   return (
     <div className="productsSlider pt-1 lg:pt-3 pb-0">
       <Swiper
-        slidesPerView={props.items}
+        slidesPerView={items}
         spaceBetween={10}
-        slidesPerGroup={4}
-        navigation={context?.windowWidth < 992 ? false : true}
+        navigation={context?.windowWidth >= 992}
         modules={[Navigation, FreeMode]}
         freeMode={true}
         breakpoints={{
-          250: {
-            slidesPerView: 1,
-            spaceBetween: 10,
-          },
-          330: {
-            slidesPerView: 2,
-            spaceBetween: 10,
-          },
-          500: {
-            slidesPerView: 3,
-            spaceBetween: 10,
-          },
-          1100: {
-            slidesPerView: 6,
-            spaceBetween: 10,
-          },
+          0: { slidesPerView: 2, spaceBetween: 8 },
+          640: { slidesPerView: 3, spaceBetween: 10 },
+          900: { slidesPerView: 4, spaceBetween: 10 },
+          1150: { slidesPerView: 5, spaceBetween: 12 },
         }}
         className="mySwiper"
       >
-        {
-          props?.data?.map((item, index) => {
-            return (
-              <SwiperSlide key={index}>
-                <ProductItem item={item} />
-              </SwiperSlide>
-            )
-          })
-        }
-
-
+        {data.map((item, index) => (
+          <SwiperSlide key={item?._id || index}>
+            <ProductItem item={item} />
+          </SwiperSlide>
+        ))}
       </Swiper>
     </div>
   );

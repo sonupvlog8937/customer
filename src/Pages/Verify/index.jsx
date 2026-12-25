@@ -1,157 +1,244 @@
 import React, { useEffect, useState } from "react";
-import OtpBox from "../../components/OtpBox";
-import Button from "@mui/material/Button";
+import { Link, useNavigate } from "react-router-dom";
+import CircularProgress from "@mui/material/CircularProgress";
+import {
+  IoMailOutline,
+  IoArrowForward,
+  IoArrowBack,
+  IoShieldCheckmarkOutline,
+} from "react-icons/io5";
+import {
+  AuthShell,
+  AuthStepBar,
+  AuthInput,
+  OtpSixBoxInput,
+  ResendCountdown,
+  isValidEmail,
+} from "../../components/Auth/AuthShared";
 import { postData } from "../../utils/api";
-import { useNavigate } from "react-router-dom";
 import { useAppContext } from "../../hooks/useAppContext";
 
 const Verify = () => {
-  const [otp, setOtp]           = useState("");
-  const [isLoading, setLoading] = useState(false);
-  const [isResending, setResending] = useState(false);
-  const [resendTimer, setTimer] = useState(60);
-
-  const history = useNavigate();
+  const navigate = useNavigate();
   const context = useAppContext();
 
-  const email      = localStorage.getItem("userEmail");
-  const actionType = localStorage.getItem("actionType");
+  const storedEmail = localStorage.getItem("userEmail") || "";
+  const actionType = localStorage.getItem("actionType") || "";
+  const isForgot = actionType === "forgot-password";
 
-  // Countdown timer for resend
+  const [email, setEmail] = useState(storedEmail);
+  const [otp, setOtp] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [resendTimer, setResendTimer] = useState(60);
+  const [shake, setShake] = useState(false);
+
   useEffect(() => {
-    if (resendTimer <= 0) return;
-    const id = setTimeout(() => setTimer((t) => t - 1), 1000);
+    window.scrollTo(0, 0);
+    return () => context?.setGlobalLoading?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (resendTimer <= 0) return undefined;
+    const id = setTimeout(() => setResendTimer((t) => t - 1), 1000);
     return () => clearTimeout(id);
   }, [resendTimer]);
 
-  const verifyOTP = async (e) => {
-    e.preventDefault();
+  const triggerShake = () => {
+    setShake(true);
+    setTimeout(() => setShake(false), 450);
+  };
 
-    if (!otp || otp.length !== 6) {
-      context.alertBox("error", "Please enter the 6-digit OTP");
+  const handleVerify = async (e) => {
+    e?.preventDefault?.();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!isValidEmail(cleanEmail)) {
+      context?.alertBox?.("error", "Please enter a valid email address");
+      triggerShake();
       return;
     }
 
-    setLoading(true);
+    if (otp.trim().length !== 6) {
+      context?.alertBox?.("error", "Please enter the 6-digit verification code");
+      triggerShake();
+      return;
+    }
 
-    if (actionType === "forgot-password") {
-      // ✅ Forgot password OTP verify
-      const res = await postData("/api/user/verify-forgot-password-otp", { email, otp });
-      setLoading(false);
+    setIsLoading(true);
+    context?.setGlobalLoading?.({
+      active: true,
+      mode: "private",
+      message: "Verifying OTP securely...",
+    });
 
-      if (res?.error === false) {
-        context.alertBox("success", res?.message);
-        localStorage.removeItem("actionType");
-        history("/forgot-password");
-      } else {
-        const errorMsg = res?.message || "Invalid OTP";
-        if (errorMsg.toLowerCase().includes("expired")) {
-          context.alertBox("error", "❌ Code expired. Request a new one.");
-        } else if (errorMsg.toLowerCase().includes("invalid")) {
-          context.alertBox("error", "❌ Invalid code. Please check and try again.");
+    try {
+      if (isForgot) {
+        const res = await postData("/api/user/verify-forgot-password-otp", {
+          email: cleanEmail,
+          otp: otp.trim(),
+        });
+        if (res?.error === false) {
+          localStorage.setItem("userEmail", cleanEmail);
+          localStorage.removeItem("actionType");
+          context?.alertBox?.("success", res?.message || "OTP verified!");
+          navigate("/forgot-password");
         } else {
-          context.alertBox("error", `❌ ${errorMsg}`);
+          context?.alertBox?.("error", res?.message || "Invalid or expired OTP");
+          triggerShake();
+        }
+      } else {
+        const res = await postData("/api/user/verify-email", {
+          email: cleanEmail,
+          otp: otp.trim(),
+        });
+        if (res?.error === false) {
+          localStorage.setItem("accessToken", res?.data?.accesstoken);
+          localStorage.setItem("refreshToken", res?.data?.refreshToken);
+          localStorage.removeItem("userEmail");
+          context?.setIsLogin?.(true);
+          context?.alertBox?.("success", res?.message || "Email verified! Welcome to ZeeDaddy.");
+          navigate("/");
+        } else {
+          context?.alertBox?.("error", res?.message || "Invalid or expired OTP");
+          triggerShake();
         }
       }
-
-    } else {
-      // ✅ Email verification OTP (register ke baad)
-      const res = await postData("/api/user/verify-email", { email, otp });
-      setLoading(false);
-
-      if (res?.error === false) {
-        context.alertBox("success", res?.message);
-        localStorage.setItem("accessToken", res?.data?.accesstoken);
-        localStorage.setItem("refreshToken", res?.data?.refreshToken);
-        localStorage.removeItem("userEmail");
-        context.setIsLogin(true);
-        history("/");
-      } else {
-        const errorMsg = res?.message || "Invalid OTP";
-        if (errorMsg.toLowerCase().includes("expired")) {
-          context.alertBox("error", "❌ Code expired. Request a new one.");
-        } else if (errorMsg.toLowerCase().includes("invalid")) {
-          context.alertBox("error", "❌ Invalid code. Please check and try again.");
-        } else {
-          context.alertBox("error", `❌ ${errorMsg}`);
-        }
-      }
+    } catch {
+      context?.alertBox?.("error", "Network error. Please try again.");
+      triggerShake();
+    } finally {
+      setIsLoading(false);
+      context?.setGlobalLoading?.(false);
     }
   };
 
   const handleResend = async () => {
-    setResending(true);
-    if (actionType === "forgot-password") {
-      const res = await postData("/api/user/forgot-password", { email });
-      setResending(false);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      context?.alertBox?.("error", "Please enter your email address first");
+      triggerShake();
+      return;
+    }
+
+    setIsResending(true);
+    try {
+      const endpoint = isForgot ? "/api/user/forgot-password" : "/api/user/resend-otp";
+      const res = await postData(endpoint, { email: cleanEmail });
       if (res?.error === false) {
-        context.alertBox("success", "New OTP sent!");
-        setTimer(60);
+        context?.alertBox?.("success", "A fresh 6-digit OTP has been sent!");
+        setOtp("");
+        setResendTimer(60);
       } else {
-        context.alertBox("error", res?.message);
+        context?.alertBox?.("error", res?.message || "Could not resend OTP");
       }
-    } else {
-      const res = await postData("/api/user/resend-otp", { email });
-      setResending(false);
-      if (res?.error === false) {
-        context.alertBox("success", "New OTP sent to your email!");
-        setTimer(60);
-      } else {
-        context.alertBox("error", res?.message);
-      }
+    } catch {
+      context?.alertBox?.("error", "Network error while resending OTP");
+    } finally {
+      setIsResending(false);
     }
   };
 
   return (
-    <section className="section py-5 lg:py-10">
-      <div className="container">
-        <div className="card shadow-md w-full sm:w-[400px] m-auto rounded-md bg-white p-5 px-10">
-          <div className="text-center flex items-center justify-center">
-            <img src="/verify3.png" width="80" alt="verify" />
-          </div>
+    <AuthShell mode={isForgot ? "login" : "register"} shake={shake}>
+      <AuthStepBar
+        steps={isForgot ? ["Email", "Verify OTP", "Reset"] : ["Details", "Verify OTP", "Done"]}
+        activeIndex={1}
+      />
 
-          <h3 className="text-center text-[18px] text-black mt-4 mb-1">
-            Verify OTP
-          </h3>
-
-          <p className="text-center mt-0 mb-4">
-            OTP sent to{" "}
-            <span className="text-primary font-bold">{email}</span>
-          </p>
-
-          <form onSubmit={verifyOTP}>
-            <OtpBox length={6} onChange={(value) => setOtp(value)} />
-
-            <div className="flex items-center justify-center mt-5 px-3">
-              <Button
-                type="submit"
-                disabled={isLoading || otp.length !== 6}
-                className="w-full btn-org btn-lg"
-              >
-                {isLoading ? "Verifying..." : "Verify OTP"}
-              </Button>
-            </div>
-          </form>
-
-          {/* Resend OTP */}
-          <p className="text-center text-sm text-gray-500 mt-4">
-            Didn't receive it?{" "}
-            {resendTimer > 0 ? (
-              <span className="text-gray-400">Resend in {resendTimer}s</span>
-            ) : (
-              <button
-                type="button"
-                onClick={handleResend}
-                disabled={isResending}
-                className="text-blue-600 font-semibold hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isResending ? "Sending..." : "Resend OTP"}
-              </button>
-            )}
-          </p>
+      <div style={{ textAlign: "center", marginBottom: 18 }}>
+        <div
+          style={{
+            width: 58,
+            height: 58,
+            borderRadius: 6,
+            margin: "0 auto 12px",
+            background: "linear-gradient(135deg, #6366f1 0%, #ec4899 60%, #f97316 100%)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#fff",
+            boxShadow: "0 10px 24px rgba(236, 72, 153, 0.28)",
+          }}
+        >
+          <IoShieldCheckmarkOutline size={28} />
         </div>
+        <h2 className="za-form-title" style={{ marginBottom: 6 }}>
+          {isForgot ? "Verify Reset Code" : "Verify Your Email"}
+        </h2>
+        <p className="za-form-sub" style={{ marginBottom: 0 }}>
+          Enter the 6-digit code sent to{" "}
+          <strong style={{ color: "#4f46e5" }}>{email || "your email"}</strong>
+        </p>
       </div>
-    </section>
+
+      <form onSubmit={handleVerify} className="za-form">
+        {!storedEmail && (
+          <AuthInput
+            label="Email Address"
+            type="email"
+            name="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            icon={<IoMailOutline />}
+            valid={isValidEmail(email)}
+            disabled={isLoading}
+          />
+        )}
+
+        <OtpSixBoxInput
+          otp={otp}
+          setOtp={setOtp}
+          disabled={isLoading}
+          onSubmit={handleVerify}
+        />
+
+        <ResendCountdown
+          seconds={resendTimer}
+          total={60}
+          isResending={isResending}
+          disabled={isLoading}
+          onResend={handleResend}
+        />
+
+        <button
+          type="submit"
+          className="za-submit-btn"
+          disabled={isLoading || otp.trim().length !== 6}
+          style={{ marginTop: 14 }}
+        >
+          {isLoading ? (
+            <>
+              <CircularProgress size={17} color="inherit" />
+              <span>Verifying...</span>
+            </>
+          ) : (
+            <>
+              <span>Verify & Continue</span>
+              <IoArrowForward />
+            </>
+          )}
+        </button>
+
+        <div style={{ textAlign: "center", marginTop: 14 }}>
+          <Link
+            to="/login"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 13,
+              fontWeight: 700,
+              color: "#6366f1",
+              textDecoration: "none",
+            }}
+          >
+            <IoArrowBack size={14} /> Back to Login
+          </Link>
+        </div>
+      </form>
+    </AuthShell>
   );
 };
 

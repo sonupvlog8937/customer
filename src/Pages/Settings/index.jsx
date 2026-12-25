@@ -1,137 +1,190 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Button, CircularProgress, Switch } from "@mui/material";
-import { FiBell, FiCheckCircle, FiSave, FiSettings } from "react-icons/fi";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { Switch } from "@mui/material";
+import {
+  IoSettingsOutline,
+  IoNotificationsOutline,
+  IoPhonePortraitOutline,
+  IoShieldCheckmarkOutline,
+  IoLocationOutline,
+  IoTrashOutline,
+  IoChevronForward,
+  IoSparkles,
+  IoLockClosedOutline,
+  IoDocumentTextOutline,
+} from "react-icons/io5";
 import AccountSidebar from "../../components/AccountSidebar";
-import { editData, fetchDataFromApi } from "../../utils/api";
+import { fetchNotificationSettings, updateNotificationSettings } from "../../store/contentSlice";
+import { clearApiCache } from "../../utils/api";
 import { useAppContext } from "../../hooks/useAppContext";
 
-const sections = [
-  {
-    title: "Notification categories",
-    icon: <FiBell />,
-    rows: [
-      { key: "orderUpdates", label: "Order updates", description: "Delivery, shipping and payment status updates" },
-      { key: "offersAndCoupons", label: "Offers & coupons", description: "Discounts, campaign offers and flash deals" },
-      { key: "sellerProgram", label: "Become seller updates", description: "Seller approval, onboarding and account alerts" },
-      { key: "productUpdates", label: "Product updates", description: "Price drop and back-in-stock notifications" },
-    ],
-  },
-  {
-    title: "Delivery channels",
-    icon: <FiSettings />,
-    rows: [
-      { key: "pushEnabled", label: "Push notifications", description: "Receive instant app/browser alerts" },
-      { key: "emailEnabled", label: "Email notifications", description: "Get important updates on email" },
-    ],
-  },
-];
-
 const SettingsPage = () => {
+  const dispatch = useDispatch();
   const context = useAppContext();
-  const [settings, setSettings] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
 
-  const allKeys = useMemo(() => sections.flatMap((section) => section.rows.map((row) => row.key)), []);
-
-  const enabledCount = useMemo(
-    () => allKeys.filter((key) => Boolean(settings?.[key])).length,
-    [allKeys, settings]
-  );
+  const notifSettings = useSelector((state) => state.content?.notificationSettings || {});
+  const [hapticsOn, setHapticsOn] = useState(() => {
+    try {
+      return localStorage.getItem("zd_haptics_enabled") !== "false";
+    } catch {
+      return true;
+    }
+  });
 
   useEffect(() => {
-    fetchDataFromApi("/api/notification-settings").then((res) => {
-      if (res?.success) setSettings(res.data || {});
-      setLoading(false);
-    });
-  }, []);
+    window.scrollTo(0, 0);
+    if (context?.isLogin) dispatch(fetchNotificationSettings());
+  }, [dispatch, context?.isLogin]);
 
-  const toggleField = (key) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev?.[key] }));
+  const toggleHaptics = () => {
+    const next = !hapticsOn;
+    setHapticsOn(next);
+    try {
+      localStorage.setItem("zd_haptics_enabled", next ? "true" : "false");
+    } catch {
+      // ignore
+    }
+    context?.alertBox?.("success", next ? "Vibration & sound feedback enabled" : "Vibration & sound feedback muted");
   };
 
-  const setAllValues = (value) => {
-    setSettings((prev) => {
-      const next = { ...prev };
-      allKeys.forEach((key) => {
-        next[key] = value;
-      });
-      return next;
-    });
-  };
-
-  const saveSettings = async () => {
-    setSaving(true);
-    const res = await editData("/api/notification-settings", settings);
-    setSaving(false);
-
-    if (res?.data?.success) {
-      context.alertBox("success", res.data.message || "Settings updated successfully");
-    } else {
-      context.alertBox("error", "Unable to update settings");
+  const quickToggleNotif = async (key) => {
+    const next = { ...notifSettings, [key]: !notifSettings?.[key] };
+    const res = await dispatch(updateNotificationSettings(next));
+    if (updateNotificationSettings.fulfilled.match(res)) {
+      context?.alertBox?.("success", "Preference updated");
     }
   };
 
-  const renderSection = (section) => (
-    <div key={section.title} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-      <h2 className="text-[18px] font-[700] text-slate-800 flex items-center gap-2 mb-4">
-        {section.icon}
-        {section.title}
-      </h2>
-      <div className="space-y-3">
-        {section.rows.map((row) => (
-          <div key={row.key} className="flex items-center justify-between gap-3 border border-slate-100 rounded-xl px-4 py-4 hover:bg-slate-50 transition-all">
-            <div>
-              <h3 className="text-[15px] font-[700] text-slate-800">{row.label}</h3>
-              <p className="text-[12px] text-slate-500 mt-1">{row.description}</p>
-            </div>
-            <Switch checked={Boolean(settings?.[row.key])} onChange={() => toggleField(row.key)} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  const handleClearCache = () => {
+    clearApiCache();
+    context?.alertBox?.("success", "Local cache cleared! Fresh data will load automatically.");
+  };
 
   return (
-    <section className="py-3 lg:py-10 w-full bg-[#f6f8fc] min-h-screen">
-      <div className="container flex flex-col lg:flex-row gap-5">
+    <section className="zst-page">
+      <style>{SETTINGS_STYLES}</style>
+      <div className="container zst-layout">
+        <div className="hidden lg:block">
+          <AccountSidebar />
+        </div>
 
-        <div className="w-full lg:w-[80%] space-y-5">
-          <div className="rounded-2xl bg-gradient-to-r from-[#0f172a] to-[#0284c7] p-6 text-white shadow-lg">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="zst-main">
+          <div className="zst-hero">
+            <div className="zst-rainbow" />
+            <div className="zst-hero-body">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-white/75">Settings</p>
-                <h1 className="text-[28px] font-[800] mt-1">Account Settings</h1>
-                <p className="text-[13px] text-white/85 mt-2">Manage your alerts and communication preferences.</p>
+                <span className="zst-eyebrow"><IoSparkles size={12} /> Control Center</span>
+                <h1>Account & App Settings</h1>
+                <p>Customize haptics, notifications, privacy shortcuts & performance cache.</p>
               </div>
-              <div className="bg-white/10 border border-white/20 rounded-xl px-4 py-3">
-                <p className="text-[11px] text-white/70">Enabled options</p>
-                <p className="text-[24px] font-[800] leading-none mt-1">{enabledCount}</p>
-              </div>
+              <span className="zst-ico-big"><IoSettingsOutline size={24} /></span>
             </div>
           </div>
 
-          {loading ? (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
-              <CircularProgress />
-            </div>
-          ) : (
-            <>
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex flex-wrap gap-2 justify-end">
-                <Button size="small" variant="outlined" onClick={() => setAllValues(true)} startIcon={<FiCheckCircle />}>Enable all</Button>
-                <Button size="small" variant="outlined" color="inherit" onClick={() => setAllValues(false)}>Disable all</Button>
-                <Button size="small" variant="contained" onClick={saveSettings} disabled={saving} startIcon={!saving && <FiSave />}>
-                  {saving ? <CircularProgress size={16} color="inherit" /> : "Save settings"}
-                </Button>
+          {/* App Experience */}
+          <div className="zst-card">
+            <h2>App Experience</h2>
+            <div className="zst-row">
+              <span className="zst-rico" style={{ background: "#fdf2f8", color: "#be185d" }}>
+                <IoPhonePortraitOutline size={19} />
+              </span>
+              <div className="zst-rtext">
+                <h3>Order Vibration & Celebration Sound</h3>
+                <p>Haptic pulse and soft chime when an order is placed or rated</p>
               </div>
+              <Switch checked={hapticsOn} onChange={toggleHaptics} color="secondary" />
+            </div>
 
-              {sections.map(renderSection)}
-            </>
-          )}
+            {context?.isLogin && (
+              <>
+                <div className="zst-row">
+                  <span className="zst-rico" style={{ background: "#eef2ff", color: "#4338ca" }}>
+                    <IoNotificationsOutline size={19} />
+                  </span>
+                  <div className="zst-rtext">
+                    <h3>Order Status Alerts</h3>
+                    <p>Instant shipping & delivery notifications</p>
+                  </div>
+                  <Switch checked={Boolean(notifSettings?.orderUpdates)} onChange={() => quickToggleNotif("orderUpdates")} color="secondary" />
+                </div>
+
+                <div className="zst-row">
+                  <span className="zst-rico" style={{ background: "#fff7ed", color: "#c2410c" }}>
+                    <IoSparkles size={19} />
+                  </span>
+                  <div className="zst-rtext">
+                    <h3>Offers & Coupon Drops</h3>
+                    <p>Get notified when new flash sales go live</p>
+                  </div>
+                  <Switch checked={Boolean(notifSettings?.offersAndCoupons)} onChange={() => quickToggleNotif("offersAndCoupons")} color="secondary" />
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Quick Shortcuts */}
+          <div className="zst-card">
+            <h2>Security, Privacy & Data</h2>
+            <div className="zst-links">
+              <Link to="/notification-settings" className="zst-link-row">
+                <span className="zst-rico" style={{ background: "#f0fdfa", color: "#0f766e" }}><IoNotificationsOutline size={18} /></span>
+                <div className="zst-rtext"><h3>All Notification Preferences</h3><p>Fine-tune push, email & seller alerts</p></div>
+                <IoChevronForward className="zst-arr" />
+              </Link>
+              <Link to="/my-account" className="zst-link-row">
+                <span className="zst-rico" style={{ background: "#eef2ff", color: "#4338ca" }}><IoLockClosedOutline size={18} /></span>
+                <div className="zst-rtext"><h3>Profile & Password Security</h3><p>Update contact info or change password</p></div>
+                <IoChevronForward className="zst-arr" />
+              </Link>
+              <Link to="/address" className="zst-link-row">
+                <span className="zst-rico" style={{ background: "#ecfdf5", color: "#047857" }}><IoLocationOutline size={18} /></span>
+                <div className="zst-rtext"><h3>Saved Addresses</h3><p>Manage home & work delivery spots</p></div>
+                <IoChevronForward className="zst-arr" />
+              </Link>
+              <Link to="/privacy-policy" className="zst-link-row">
+                <span className="zst-rico" style={{ background: "#f5f3ff", color: "#6d28d9" }}><IoDocumentTextOutline size={18} /></span>
+                <div className="zst-rtext"><h3>Privacy Policy & Terms</h3><p>See how we safeguard your information</p></div>
+                <IoChevronForward className="zst-arr" />
+              </Link>
+              <button type="button" className="zst-link-row zst-btn-row" onClick={handleClearCache}>
+                <span className="zst-rico" style={{ background: "#fff1f2", color: "#be123c" }}><IoTrashOutline size={18} /></span>
+                <div className="zst-rtext"><h3>Clear Local API Cache</h3><p>Force-refresh latest prices, categories & coupons</p></div>
+                <IoShieldCheckmarkOutline className="zst-arr" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   );
 };
+
+const SETTINGS_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+  .zst-page { min-height: calc(100vh - 80px); padding: 24px 0 60px; font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.09), transparent 36%), radial-gradient(circle at 88% 12%, rgba(124, 58, 237, 0.08), transparent 36%), #f8f7fc; }
+  .zst-page * { box-sizing: border-box; font-family: inherit; }
+  .zst-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .zst-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .zst-hero { background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 10px 28px rgba(79, 70, 229, 0.08); }
+  .zst-rainbow { height: 4px; background: linear-gradient(90deg, #0ea5e9, #6366f1, #ec4899, #10b981); }
+  .zst-hero-body { padding: 22px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .zst-eyebrow { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #0369a1; background: #f0f9ff; padding: 3px 9px; border-radius: 999px; margin-bottom: 6px; }
+  .zst-hero-body h1 { margin: 0 0 3px; font-size: 1.5rem; font-weight: 800; color: #0f172a; }
+  .zst-hero-body p { margin: 0; font-size: 0.85rem; color: #64748b; }
+  .zst-ico-big { width: 48px; height: 48px; border-radius: 6px; background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .zst-card { background: #fff; border-radius: 6px; padding: 20px; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05); display: flex; flex-direction: column; gap: 10px; }
+  .zst-card h2 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+  .zst-row, .zst-link-row { display: flex; align-items: center; gap: 13px; padding: 12px 14px; border-radius: 6px; border: 1px solid #f1f5f9; background: #fafafe; text-decoration: none; color: inherit; width: 100%; text-align: left; }
+  .zst-link-row:hover { background: #f5f3ff; border-color: #ddd6fe; }
+  .zst-btn-row { cursor: pointer; }
+  .zst-rico { width: 38px; height: 38px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .zst-rtext { flex: 1; min-width: 0; }
+  .zst-rtext h3 { margin: 0; font-size: 0.9rem; font-weight: 800; color: #0f172a; }
+  .zst-rtext p { margin: 2px 0 0; font-size: 0.79rem; color: #64748b; }
+  .zst-links { display: flex; flex-direction: column; gap: 8px; }
+  .zst-arr { color: #94a3b8; flex-shrink: 0; }
+  @media (max-width: 1023px) { .zst-layout { grid-template-columns: 1fr; } }
+`;
 
 export default SettingsPage;

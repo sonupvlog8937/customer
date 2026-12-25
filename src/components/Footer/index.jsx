@@ -54,12 +54,21 @@ const css = `
     scrollbar-width: none;
   }
   .zd-trust-bar::-webkit-scrollbar { display: none; }
-  .zd-trust-bar__inner {
+  .zd-trust-bar__track {
     display: flex;
     align-items: stretch;
     max-width: 1280px;
     margin: 0 auto;
-    min-width: max-content;
+    width: 100%;
+  }
+  .zd-trust-bar__group {
+    display: flex;
+    align-items: stretch;
+    flex: 1;
+    width: 100%;
+  }
+  .zd-trust-bar__group--dup {
+    display: none;
   }
   .zd-trust-item {
     display: flex;
@@ -74,6 +83,44 @@ const css = `
   }
   .zd-trust-item:last-child { border-right: none; }
   .zd-trust-item:hover { background: rgba(0,0,0,0.08); }
+  @keyframes zdTrustMarquee {
+    0%   { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+  @media (max-width: 768px) {
+    .zd-trust-bar {
+      overflow: hidden;
+    }
+    .zd-trust-bar__track {
+      display: flex;
+      width: max-content;
+      max-width: none;
+      margin: 0;
+      animation: zdTrustMarquee 18s linear infinite;
+      will-change: transform;
+    }
+    .zd-trust-bar__track:hover,
+    .zd-trust-bar__track:active {
+      animation-play-state: paused;
+    }
+    .zd-trust-bar__group {
+      display: flex;
+      flex: 0 0 auto;
+      width: auto;
+    }
+    .zd-trust-bar__group--dup {
+      display: flex;
+    }
+    .zd-trust-item {
+      flex: 0 0 auto;
+      min-width: auto;
+      padding: 16px 24px;
+      border-right: 1px solid rgba(255,255,255,0.22);
+    }
+    .zd-trust-item:last-child {
+      border-right: 1px solid rgba(255,255,255,0.22);
+    }
+  }
   .zd-trust-item__icon {
     font-size: 32px;
     color: #fff;
@@ -252,7 +299,7 @@ const css = `
     height: 46px;
     background: #fff;
     border: 1px solid rgba(255,107,0,0.2);
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 0 48px 0 16px;
     font-family: var(--ff-body);
     font-size: 13px;
@@ -298,7 +345,7 @@ const css = `
     padding: 10px 14px;
     background: rgba(63,185,80,0.1);
     border: 1px solid rgba(63,185,80,0.2);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   /* Divider */
@@ -407,7 +454,7 @@ const css = `
   .productDetailsModal .MuiDialog-paper {
     background: #ffffff !important;
     color: #1a1a1a !important;
-    border-radius: 12px !important;
+    border-radius: 6px !important;
     overflow: hidden !important;
   }
 
@@ -518,16 +565,29 @@ const Footer = () => {
 
         {/* ── Trust bar ───────────────────────────────────────────────── */}
         <div className="zd-trust-bar">
-          <div className="zd-trust-bar__inner">
-            {trustItems.map(({ Icon, title, sub }) => (
-              <div key={title} className="zd-trust-item">
-                <Icon className="zd-trust-item__icon" />
-                <div className="zd-trust-item__text">
-                  <h3>{title}</h3>
-                  <p>{sub}</p>
+          <div className="zd-trust-bar__track">
+            <div className="zd-trust-bar__group">
+              {trustItems.map(({ Icon, title, sub }) => (
+                <div key={title} className="zd-trust-item">
+                  <Icon className="zd-trust-item__icon" />
+                  <div className="zd-trust-item__text">
+                    <h3>{title}</h3>
+                    <p>{sub}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            <div className="zd-trust-bar__group zd-trust-bar__group--dup" aria-hidden="true">
+              {trustItems.map(({ Icon, title, sub }) => (
+                <div key={`dup-${title}`} className="zd-trust-item">
+                  <Icon className="zd-trust-item__icon" />
+                  <div className="zd-trust-item__text">
+                    <h3>{title}</h3>
+                    <p>{sub}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -732,7 +792,7 @@ const Footer = () => {
               <p style={{ fontFamily: "var(--ff-body)", color: "#888", margin: 0 }}>Your cart is empty</p>
               <button
                 style={{
-                  background: "var(--zd-primary)", color: "white", border: "none", borderRadius: 6,
+                  background: "var(--zd-primary)", color: "white", border: "none", borderRadius: 4,
                   padding: "10px 20px", fontFamily: "var(--ff-body)", fontSize: 13, cursor: "pointer"
                 }}
                 onClick={handleCartClose}

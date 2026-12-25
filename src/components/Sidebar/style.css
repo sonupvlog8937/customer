@@ -1,10 +1,53 @@
-.sidebar .scroll{max-height: 200px; overflow-y: scroll; overflow-x: hidden;}
-.sidebar .scroll::-webkit-scrollbar{width: 5px !important; height: 5px !important;}
-.sidebar .scroll::-webkit-scrollbar-thumb{background: #ccc !important;}
+.sidebar .scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
 
-.range-slider{height: 3px !important;}
-.range-slider .range-slider__thumb{width: 14px !important; height: 14px !important;}
-.range-slider .range-slider__thumb,.range-slider .range-slider__range{background: #ff5252 !important;}
-.sidebar .sidebarFiltersScroll::-webkit-scrollbar{width: 6px !important;}
-.sidebar .sidebarFiltersScroll::-webkit-scrollbar-thumb{background: #c9c9c9 !important; border-radius: 999px;}
-.sidebar .sidebarFiltersScroll{scrollbar-width: thin; scrollbar-color: #c9c9c9 transparent;}
+.sidebar .scroll::-webkit-scrollbar,
+.sidebar .sidebarFiltersScroll::-webkit-scrollbar {
+  width: 5px !important;
+  height: 5px !important;
+}
+
+.sidebar .scroll::-webkit-scrollbar-track,
+.sidebar .sidebarFiltersScroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+
+.sidebar .scroll::-webkit-scrollbar-thumb,
+.sidebar .sidebarFiltersScroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #818cf8, #f472b6) !important;
+  border-radius: 999px;
+}
+
+.sidebar .sidebarFiltersScroll {
+  scrollbar-width: thin;
+  scrollbar-color: #a5b4fc transparent;
+}
+
+.sb-root .range-slider {
+  height: 5px !important;
+  background: #e2e8f0 !important;
+  border-radius: 999px !important;
+}
+
+.sb-root .range-slider .range-slider__range {
+  background: linear-gradient(90deg, #6366f1, #ec4899, #f59e0b) !important;
+  border-radius: 999px !important;
+}
+
+.sb-root .range-slider .range-slider__thumb {
+  width: 18px !important;
+  height: 18px !important;
+  background: #0f172a !important;
+  border: 2.5px solid #ffffff !important;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.35) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sb-root .range-slider .range-slider__thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 4px 14px rgba(236, 72, 153, 0.45) !important;
+}

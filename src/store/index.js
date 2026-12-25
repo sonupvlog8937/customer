@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import appReducer from "./appSlice";
 import goMarketReducer from "./goMarketSlice";
 import searchReducer from "./searchSlice";
+import contentReducer from "./contentSlice";
 
 
 export const store = configureStore({
@@ -9,5 +10,6 @@ export const store = configureStore({
     app: appReducer,
     goMarket: goMarketReducer,
     search: searchReducer,
+    content: contentReducer,
   },
 });

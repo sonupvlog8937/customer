@@ -34,7 +34,7 @@ const S = {
   card: {
     position: "relative",
     background: "#fff",
-    borderRadius: "18px",
+    borderRadius: "6px",
     overflow: "hidden",
     boxShadow: "0 1px 4px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.06)",
     transition: "box-shadow 0.28s ease, transform 0.28s ease",
@@ -73,7 +73,7 @@ const S = {
     color: "#fff",
     fontSize: "11px",
     fontWeight: 700,
-    borderRadius: "8px",
+    borderRadius: "5px",
     padding: "4px 9px",
     zIndex: 5,
     letterSpacing: "0.02em",
@@ -132,7 +132,7 @@ const S = {
     fontWeight: 700,
     letterSpacing: "0.05em",
     textTransform: "uppercase",
-    borderRadius: "20px",
+    borderRadius: "6px",
     padding: "3px 9px",
   },
 
@@ -303,7 +303,7 @@ const ProductItem = (props) => {
                 style={{
                   background: "#6b7280",
                   color: "#fff",
-                  borderRadius: "8px",
+                  borderRadius: "5px",
                   padding: "5px 12px",
                   fontSize: "11px",
                   fontWeight: 700,
@@ -490,7 +490,7 @@ export const ProductItemList = (props) => {
           display: "flex",
           flexDirection: "row",
           background: "#fff",
-          borderRadius: "18px",
+          borderRadius: "6px",
           overflow: "hidden",
           border: "1px solid #f0f0f2",
           boxShadow: hovered
@@ -539,7 +539,7 @@ export const ProductItemList = (props) => {
                 color: "#fff",
                 fontSize: "11px",
                 fontWeight: 700,
-                borderRadius: "6px",
+                borderRadius: "4px",
                 padding: "3px 7px",
                 zIndex: 5,
                 fontFamily: font,
@@ -565,7 +565,7 @@ export const ProductItemList = (props) => {
                 style={{
                   background: "#6b7280",
                   color: "#fff",
-                  borderRadius: "6px",
+                  borderRadius: "4px",
                   padding: "4px 10px",
                   fontSize: "10px",
                   fontWeight: 700,

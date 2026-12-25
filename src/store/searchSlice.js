@@ -4,24 +4,39 @@ import { fetchDataFromApi, postData, deleteData } from "../utils/api";
 let suggestionsAbortController = null;
 let searchAbortController = null;
 
+export const abortSuggestions = () => {
+  if (suggestionsAbortController) {
+    suggestionsAbortController.abort();
+    suggestionsAbortController = null;
+  }
+};
+
+const isMarketplaceProduct = (item) =>
+  item?.source !== "grocery" &&
+  item?.source !== "restaurant" &&
+  !item?.shopId &&
+  !item?.restaurantId;
+
 export const fetchSuggestions = createAsyncThunk(
   "search/fetchSuggestions",
   async ({ query = "" } = {}, { rejectWithValue }) => {
     try {
-      // Cancel previous request
       if (suggestionsAbortController) suggestionsAbortController.abort();
       suggestionsAbortController = new AbortController();
 
       const trimmed = query.trim();
       const url = trimmed
-        ? `/api/search/suggestions?q=${encodeURIComponent(trimmed)}&limit=10`
-        : `/api/search/suggestions`;
+        ? `/api/search/suggestions?q=${encodeURIComponent(trimmed)}&limit=8&scope=products`
+        : `/api/search/suggestions?scope=products`;
 
-      const data = await fetchDataFromApi(url);
+      const data = await fetchDataFromApi(url, { signal: suggestionsAbortController.signal });
+      if (data?.aborted) return rejectWithValue({ aborted: true });
       if (!data || data.error) return rejectWithValue(data?.message || "Failed to fetch suggestions");
       return data;
     } catch (error) {
-      if (error?.name === "AbortError") return rejectWithValue(null);
+      if (error?.name === "AbortError" || error?.name === "CanceledError") {
+        return rejectWithValue({ aborted: true });
+      }
       return rejectWithValue(error?.message || "Failed to fetch suggestions");
     }
   },
@@ -42,6 +57,7 @@ export const performSearch = createAsyncThunk(
         page: String(page),
         limit: String(limit),
         sortBy,
+        scope: "products",
         platform: "website",
       });
 
@@ -52,11 +68,12 @@ export const performSearch = createAsyncThunk(
       if (filters.minRating != null) params.set("minRating", String(filters.minRating));
       if (filters.inStock) params.set("inStock", "true");
 
-      const data = await fetchDataFromApi(`/api/search?${params}`);
+      const data = await fetchDataFromApi(`/api/search?${params}`, { signal: searchAbortController.signal });
+      if (data?.aborted) return rejectWithValue({ aborted: true });
       if (!data || data.error) return rejectWithValue(data?.message || "Search failed");
       return { ...data, query: trimmed };
     } catch (error) {
-      if (error.name === "AbortError") return rejectWithValue(null);
+      if (error.name === "AbortError" || error.name === "CanceledError") return rejectWithValue({ aborted: true });
       return rejectWithValue(error.message || "Search failed");
     }
   },
@@ -143,6 +160,7 @@ const initialState = {
   loading: false,
   suggestionsLoading: false,
   suggestions: [],
+  inCategorySuggestions: [],
   recentSearches: [],
   topSearches: [],
   trending: [],
@@ -162,6 +180,7 @@ const initialState = {
   error: null,
   isDropdownOpen: false,
   activeIndex: -1,
+  latestSuggestionRequestId: null,
 };
 
 const searchSlice = createSlice({
@@ -173,6 +192,9 @@ const searchSlice = createSlice({
     },
     setIsDropdownOpen: (state, action) => {
       state.isDropdownOpen = action.payload;
+      if (!action.payload) {
+        state.suggestionsLoading = false;
+      }
     },
     setActiveIndex: (state, action) => {
       state.activeIndex = action.payload;
@@ -180,6 +202,7 @@ const searchSlice = createSlice({
     clearSearchState: (state) => {
       state.search = "";
       state.suggestions = [];
+      state.inCategorySuggestions = [];
       state.products = [];
       state.didYouMean = null;
       state.error = null;
@@ -196,15 +219,20 @@ const searchSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchSuggestions.pending, (state) => {
+      .addCase(fetchSuggestions.pending, (state, action) => {
         state.suggestionsLoading = true;
+        state.latestSuggestionRequestId = action.meta.requestId;
         state.error = null;
       })
       .addCase(fetchSuggestions.fulfilled, (state, action) => {
+        if (state.latestSuggestionRequestId && action.meta.requestId !== state.latestSuggestionRequestId) {
+          return;
+        }
         state.suggestionsLoading = false;
         if (!action.payload) return;
         state.suggestions = action.payload.suggestions || [];
-        state.products = action.payload.products || [];
+        state.inCategorySuggestions = action.payload.inCategorySuggestions || [];
+        state.products = (action.payload.products || []).filter(isMarketplaceProduct);
         state.categories = action.payload.categories || [];
         state.brands = action.payload.brands || [];
         state.didYouMean = action.payload.didYouMean || null;
@@ -215,6 +243,10 @@ const searchSlice = createSlice({
         }
       })
       .addCase(fetchSuggestions.rejected, (state, action) => {
+        if (action.payload?.aborted) return;
+        if (state.latestSuggestionRequestId && action.meta.requestId !== state.latestSuggestionRequestId) {
+          return;
+        }
         state.suggestionsLoading = false;
         if (action.payload && typeof action.payload === "string") state.error = action.payload;
       })
@@ -227,8 +259,10 @@ const searchSlice = createSlice({
         state.loading = false;
         if (!action.payload) return;
         state.search = action.payload.query;
-        state.products = action.payload.products || [];
-        state.totalProducts = action.payload.totalProducts || 0;
+        const filteredProducts = (action.payload.products || []).filter(isMarketplaceProduct);
+        const removed = (action.payload.products || []).length - filteredProducts.length;
+        state.products = filteredProducts;
+        state.totalProducts = removed > 0 ? Math.max(filteredProducts.length, (action.payload.totalProducts || 0) - removed) : (action.payload.totalProducts || 0);
         state.page = action.payload.page || 1;
         state.totalPages = action.payload.totalPages || 0;
         state.categories = action.payload.categories || [];

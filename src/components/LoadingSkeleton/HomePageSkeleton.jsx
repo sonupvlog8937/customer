@@ -36,10 +36,10 @@ const HomePageSkeleton = () => {
           {/* Section Header */}
           <div className="flex items-center justify-between mb-5">
             <div className="flex flex-col gap-2">
-              <div className="h-6 w-40 rounded-lg bg-gray-200 animate-pulse" />
+              <div className="h-6 w-40 rounded-[5px] bg-gray-200 animate-pulse" />
               <div className="h-3 w-32 rounded-full bg-gray-100 animate-pulse" />
             </div>
-            <div className="h-10 w-28 rounded-xl bg-gradient-to-r from-orange-100 to-orange-200 animate-pulse" />
+            <div className="h-10 w-28 rounded-[6px] bg-gradient-to-r from-orange-100 to-orange-200 animate-pulse" />
           </div>
 
           {/* Products Grid */}
@@ -54,7 +54,7 @@ const HomePageSkeleton = () => {
             {Array.from({ length: 3 }).map((_, i) => (
               <div 
                 key={i}
-                className="h-48 rounded-2xl bg-gradient-to-br from-gray-100 via-gray-200 to-gray-100 animate-pulse relative overflow-hidden"
+                className="h-48 rounded-[6px] bg-gradient-to-br from-gray-100 via-gray-200 to-gray-100 animate-pulse relative overflow-hidden"
               >
                 <div 
                   className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-50"
@@ -72,7 +72,7 @@ const HomePageSkeleton = () => {
       {/* Popular Products Section */}
       <section className="py-6 bg-white">
         <div className="container">
-          <div className="h-6 w-48 rounded-lg bg-gray-200 animate-pulse mb-5" />
+          <div className="h-6 w-48 rounded-[5px] bg-gray-200 animate-pulse mb-5" />
           <ProductLoading count={5} />
         </div>
       </section>

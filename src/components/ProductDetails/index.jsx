@@ -1,1193 +1,1918 @@
-import React, { useEffect, useMemo, useState, useRef } from "react";
-import Button from "@mui/material/Button";
-import { QtyBox } from "../QtyBox";
+import React, { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import Rating from "@mui/material/Rating";
-import { MdOutlineShoppingCart } from "react-icons/md";
-import { FaRegHeart } from "react-icons/fa";
-import { IoGitCompareOutline } from "react-icons/io5";
+import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogContent from "@mui/material/DialogContent";
 import { useAppContext } from "../../hooks/useAppContext";
-import CircularProgress from '@mui/material/CircularProgress';
-import { postData } from "../../utils/api";
-import { FaCheckDouble } from "react-icons/fa";
+import { deleteData, postData } from "../../utils/api";
+import { Link, useNavigate } from "react-router-dom";
+import { MdOutlineShoppingCart } from "react-icons/md";
+import { FaRegHeart, FaCheckDouble, FaWhatsapp, FaFacebookF, FaTelegramPlane, FaStar } from "react-icons/fa";
 import { IoMdHeart } from "react-icons/io";
-import { FaRegClock } from "react-icons/fa6";
-import { FaWhatsapp, FaFacebookF, FaTelegramPlane } from "react-icons/fa";
-import { RiInstagramFill } from "react-icons/ri";
+import { IoGitCompareOutline, IoShareSocialOutline } from "react-icons/io5";
 import { BsTwitterX } from "react-icons/bs";
-import { IoShareSocialOutline } from "react-icons/io5";
-import { useNavigate } from "react-router-dom";
+import {
+  FiCheck,
+  FiCopy,
+  FiLayers,
+  FiMapPin,
+  FiMinus,
+  FiPlus,
+  FiRefreshCw,
+  FiShield,
+  FiTruck,
+  FiX,
+  FiZap,
+  FiAlertCircle,
+  FiClock,
+  FiAward,
+} from "react-icons/fi";
+import toast from "react-hot-toast";
 
+const PINCODE_KEY = "zd_last_pincode";
+const COMPARE_KEY = "zd_compare_products_v1";
+const MAX_COMPARE = 4;
+
+const readCompareList = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => x && x._id).slice(0, MAX_COMPARE) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeCompareList = (list) => {
+  try {
+    localStorage.setItem(COMPARE_KEY, JSON.stringify(list.slice(0, MAX_COMPARE)));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const formatDateIST = (offsetDays) =>
+  new Date(Date.now() + offsetDays * 86400000).toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  });
+
+const getPrimaryImg = (product, variantImgs = []) => {
+  if (Array.isArray(variantImgs) && variantImgs[0]) return variantImgs[0];
+  if (typeof product?.coverImage === "string" && product.coverImage.trim()) return product.coverImage.trim();
+  if (Array.isArray(product?.images) && product.images[0]) return product.images[0];
+  return "";
+};
+
+const globalStyles = `
+  .pdc-wrap {
+    font-family: 'DM Sans', 'Outfit', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    color: #0f172a;
+  }
+  .pdc-wrap * { box-sizing: border-box; }
+
+  @keyframes pdc-pop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+  @keyframes pdc-fadeUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Top Meta Pills ── */
+  .pdc-meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .pdc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3.5px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+  }
+  .pdc-pill.brand {
+    background: linear-gradient(135deg, #0f172a, #312e81);
+    color: #ffffff;
+  }
+  .pdc-pill.instock {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+  }
+  .pdc-pill.lowstock {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #b45309;
+  }
+  .pdc-pill.oos {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+  }
+  .pdc-pill.cat {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #3730a3;
+    text-transform: none;
+  }
+  .pdc-title {
+    margin: 0;
+    font-size: clamp(19px, 2.3vw, 25px);
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+  }
+
+  /* ── Rating & SKU Row ── */
+  .pdc-rating-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pdc-rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .pdc-rating-pill:hover { border-color: #f59e0b; transform: translateY(-1px); }
+  .pdc-link-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 5px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .pdc-link-chip:hover { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
+  .pdc-sku { font-size: 11.5px; color: #64748b; font-weight: 600; margin-left: auto; }
+  @media (max-width: 639px) { .pdc-sku { margin-left: 0; } }
+
+  /* ── Gradient Price Box ── */
+  .pdc-price-box {
+    position: relative;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid #c7d2fe;
+    background: linear-gradient(135deg, #eef2ff 0%, #fdf2f8 52%, #fffbeb 100%);
+    padding: 15px 16px;
+  }
+  .pdc-price-main {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pdc-price-now {
+    font-size: clamp(27px, 3vw, 33px);
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .pdc-price-mrp {
+    font-size: 16px;
+    color: #64748b;
+    text-decoration: line-through;
+    font-weight: 600;
+  }
+  .pdc-discount-badge {
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    box-shadow: 0 4px 12px -4px rgba(16, 185, 129, 0.55);
+  }
+  .pdc-save-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .pdc-save-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #047857;
+    font-size: 11.5px;
+    font-weight: 800;
+  }
+  .pdc-tax-note {
+    font-size: 11.5px;
+    color: #475569;
+    font-weight: 600;
+  }
+
+  /* ── Description ── */
+  .pdc-desc {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: #475569;
+  }
+  .pdc-desc-toggle {
+    background: none;
+    border: none;
+    padding: 0;
+    margin-top: 4px;
+    color: #4f46e5;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* ── Divider ── */
+  .pdc-divider { height: 1px; background: #e2e8f0; margin: 2px 0; }
+
+  /* ── Variants ── */
+  .pdc-var-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+  .pdc-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #475569;
+  }
+  .pdc-label strong { color: #0f172a; text-transform: none; letter-spacing: 0; }
+  .pdc-var-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pdc-vbtn {
+    min-width: 52px;
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 5px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pdc-vbtn:hover { border-color: #4f46e5; transform: translateY(-1px); }
+  .pdc-vbtn.active {
+    background: linear-gradient(135deg, #0f172a, #312e81);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -6px rgba(49, 46, 129, 0.55);
+  }
+  .pdc-vbtn.error { border-color: #ef4444; background: #fef2f2; color: #b91c1c; }
+
+  .pdc-opt-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 102px;
+    padding: 8px 12px;
+    border-radius: 5px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    text-align: left;
+  }
+  .pdc-opt-card:hover { border-color: #4f46e5; transform: translateY(-1px); }
+  .pdc-opt-card.active {
+    background: linear-gradient(135deg, #0f172a, #312e81);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -6px rgba(49, 46, 129, 0.55);
+  }
+  .pdc-opt-card.error { border-color: #ef4444; background: #fef2f2; }
+
+  .pdc-color-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 5px;
+    border-radius: 6px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pdc-color-card:hover { border-color: #6366f1; transform: translateY(-1px); }
+  .pdc-color-card.active {
+    border-color: #4f46e5;
+    background: #eef2ff;
+    box-shadow: 0 6px 14px -8px rgba(79, 70, 229, 0.55);
+  }
+  .pdc-color-card img {
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .pdc-err-msg {
+    margin: 6px 0 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #dc2626;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    animation: pdc-fadeUp 0.2s ease;
+  }
+
+  /* ── Quantity Stepper ── */
+  .pdc-qty-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pdc-qty-ctrl {
+    display: inline-flex;
+    align-items: center;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 5px;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .pdc-qty-btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: #f8fafc;
+    color: #0f172a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.14s ease;
+  }
+  .pdc-qty-btn:hover:not(:disabled) { background: #eef2ff; color: #4f46e5; }
+  .pdc-qty-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .pdc-qty-val {
+    min-width: 40px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+  .pdc-subtotal-pill {
+    padding: 5px 11px;
+    border-radius: 5px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+
+  /* ── Primary CTAs ── */
+  .pdc-cta-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .pdc-btn-cart,
+  .pdc-btn-buy {
+    height: 48px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+    border: none;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  .pdc-btn-cart {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: #ffffff;
+    box-shadow: 0 10px 20px -10px rgba(79, 70, 229, 0.72);
+  }
+  .pdc-btn-cart.added {
+    background: linear-gradient(135deg, #10b981, #059669);
+    box-shadow: 0 10px 20px -10px rgba(16, 185, 129, 0.72);
+  }
+  .pdc-btn-buy {
+    background: linear-gradient(135deg, #f97316, #ec4899);
+    color: #ffffff;
+    box-shadow: 0 10px 20px -10px rgba(236, 72, 153, 0.72);
+  }
+  .pdc-btn-cart:hover:not(:disabled),
+  .pdc-btn-buy:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .pdc-btn-cart:disabled,
+  .pdc-btn-buy:disabled {
+    background: #cbd5e1;
+    color: #475569;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  /* ── Wishlist + Compare ── */
+  .pdc-sec-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .pdc-btn-sec {
+    height: 42px;
+    border-radius: 5px;
+    border: 1.5px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .pdc-btn-sec:hover:not(:disabled) { border-color: #cbd5e1; background: #ffffff; transform: translateY(-1px); }
+  .pdc-btn-sec.wish-on { background: #fff1f2; border-color: #fda4af; color: #e11d48; }
+  .pdc-btn-sec.cmp-on { background: #eef2ff; border-color: #a5b4fc; color: #4338ca; }
+  .pdc-heart-pop { animation: pdc-pop 0.35s ease; }
+
+  /* ── Pincode Checker ── */
+  .pdc-delivery-card {
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pdc-delivery-banner {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 11px;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+    border: 1px solid #a7f3d0;
+    font-size: 12.5px;
+    color: #065f46;
+  }
+  .pdc-pin-row { display: flex; gap: 8px; }
+  .pdc-pin-input {
+    flex: 1;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 5px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 13px;
+    color: #0f172a;
+    outline: none;
+  }
+  .pdc-pin-input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+  .pdc-pin-btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 5px;
+    border: none;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pdc-pin-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .pdc-pin-msg {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    animation: pdc-fadeUp 0.2s ease;
+  }
+  .pdc-pin-msg.ok { color: #047857; }
+  .pdc-pin-msg.err { color: #b91c1c; }
+
+  /* ── Trust 4-Card Grid ── */
+  .pdc-trust-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (min-width: 640px) {
+    .pdc-trust-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .pdc-trust-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 5px;
+    background: #ffffff;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .pdc-trust-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -12px rgba(15, 23, 42, 0.25);
+  }
+  .pdc-trust-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pdc-trust-ttl { font-size: 11px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+  .pdc-trust-sub { font-size: 10px; color: #64748b; }
+
+  /* ── Share Row ── */
+  .pdc-share-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .pdc-share-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: transform 0.14s ease;
+  }
+  .pdc-share-btn:hover { transform: translateY(-1px); }
+
+  /* ── Mobile Sticky Bottom Buy Bar ── */
+  .pdc-sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 119;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #e2e8f0;
+    box-shadow: 0 -10px 28px -14px rgba(15, 23, 42, 0.3);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: bottom 0.28s cubic-bezier(0.22, 0.61, 0.36, 1), transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.2s ease;
+  }
+  .pdc-sticky-bar.at-bottom {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .pdc-sticky-bar.hidden-bar {
+    transform: translateY(130%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pdc-sticky-price {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    min-width: 72px;
+  }
+  .pdc-sticky-now { font-size: 16px; font-weight: 800; color: #0f172a; line-height: 1.1; }
+  .pdc-sticky-off { font-size: 10.5px; font-weight: 800; color: #059669; }
+  .pdc-sticky-actions { display: flex; flex: 1; gap: 7px; min-width: 0; }
+  .pdc-sticky-actions button { height: 40px !important; font-size: 12.5px !important; border-radius: 5px !important; flex: 1; }
+`;
 
 export const ProductDetailsComponent = (props) => {
-  const [productActionIndex, setProductActionIndex] = useState(null);
-  const [quantity, setQuantity] = useState(1);
-  const [selectedTabName, setSelectedTabName] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isVariantLoading, setIsVariantLoading] = useState(false);
-  const [tabError, setTabError] = useState(false);
-  const [isAdded, setIsAdded] = useState(false);
-  const [isAddedInMyList, setIsAddedInMyList] = useState(false);
-  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
-  const [selectedStyleIndex, setSelectedStyleIndex] = useState(0);
-  const [showSizeChart, setShowSizeChart] = useState(false);
-  const [pinCode, setPinCode] = useState("");
-  const [deliveryMessage, setDeliveryMessage] = useState("");
-  const [isCheckingPinCode, setIsCheckingPinCode] = useState(false);
-  const [isBuyingNow, setIsBuyingNow] = useState(false);
-  const [isWishlistLoading, setIsWishlistLoading] = useState(false);
-  
-  // Product Options with Price state
-  const [selectedProductOption, setSelectedProductOption] = useState({});
-  
-  // Ref for product options section
-  const productOptionsRef = useRef(null);
+  const {
+    item,
+    reviewsCount = 0,
+    gotoReviews,
+    gotoSpecs,
+    onColorChange,
+    showMobileStickyBar = false,
+  } = props;
 
   const context = useAppContext();
   const navigate = useNavigate();
 
-  const handleSelecteQty = (qty) => {
-    setQuantity(qty);
-  }
+  const [productActionIndex, setProductActionIndex] = useState(null);
+  const [selectedTabName, setSelectedTabName] = useState(null);
+  const [selectedProductOption, setSelectedProductOption] = useState({});
+  const [selectedColorIndex, setSelectedColorIndex] = useState(0);
+  const [selectedStyleIndex, setSelectedStyleIndex] = useState(0);
+  const [quantity, setQuantity] = useState(1);
 
+  const [isLoading, setIsLoading] = useState(false);
+  const [isBuyingNow, setIsBuyingNow] = useState(false);
+  const [isWishlistLoading, setIsWishlistLoading] = useState(false);
+  const [tabError, setTabError] = useState(false);
+  const [missingOptionName, setMissingOptionName] = useState("");
+  const [showSizeChart, setShowSizeChart] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
+  const [pinCode, setPinCode] = useState(() => {
+    try {
+      return localStorage.getItem(PINCODE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [deliveryState, setDeliveryState] = useState({ type: "", message: "" });
+  const [isCheckingPinCode, setIsCheckingPinCode] = useState(false);
 
-  const handleClickActiveTab = (index, name) => {
-    if (productActionIndex === index) return;
+  const [compareList, setCompareList] = useState(() => readCompareList());
+  const [compareOpen, setCompareOpen] = useState(false);
 
-    setIsVariantLoading(true);
-    setTabError(false);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    setProductActionIndex(index)
-    setSelectedTabName(name)
-    setTimeout(() => {
-      setIsVariantLoading(false);
-    }, 450);
-  }
+  const [ctaVisible, setCtaVisible] = useState(true);
+  const [mobileNavVisible, setMobileNavVisible] = useState(true);
 
-  const selectedColor = props?.item?.colorOptions?.[selectedColorIndex] || null;
-  const selectedStyle = props?.item?.styleOptions?.[selectedStyleIndex] || null;
+  const productOptionsRef = useRef(null);
+  const ctaWrapRef = useRef(null);
+  const lastScrollRef = useRef(typeof window !== "undefined" ? window.scrollY : 0);
+
+  const productId = item?._id ? String(item._id) : "";
+  const stockCount = Number(item?.countInStock ?? 0);
+  const isOutOfStock = item ? stockCount <= 0 : false;
+  const isLowStock = stockCount >= 1 && stockCount <= 5;
+  const maxQty = Math.max(1, Math.min(stockCount > 0 ? stockCount : 1, 20));
+
+  const selectedColor = item?.colorOptions?.[selectedColorIndex] || null;
+  const selectedStyle = item?.styleOptions?.[selectedStyleIndex] || null;
 
   const selectedVariantImages = useMemo(() => {
     if (selectedStyle?.images?.length) return selectedStyle.images;
     if (selectedColor?.images?.length) return selectedColor.images;
-    return props?.item?.images || [];
-  }, [selectedStyle, selectedColor, props?.item?.images]);
+    const raw = [];
+    if (typeof item?.coverImage === "string" && item.coverImage.trim()) raw.push(item.coverImage.trim());
+    if (Array.isArray(item?.images)) {
+      item.images.forEach((img) => {
+        if (typeof img === "string" && img.trim()) raw.push(img.trim());
+      });
+    }
+    return Array.from(new Set(raw));
+  }, [selectedStyle, selectedColor, item?.coverImage, item?.images]);
 
-  const activePrice = useMemo(() => {
-    // 1. Product Options with Price (new feature - highest priority for grocery/ecommerce items)
-    if (Object.keys(selectedProductOption).length > 0) {
-      const optionName = Object.keys(selectedProductOption)[0];
-      const selectedValue = selectedProductOption[optionName];
-      const option = props?.item?.productOptions?.find(opt => opt.name === optionName);
-      if (option) {
-        const valueObj = option.values.find(v => v.value === selectedValue);
-        if (valueObj?.price) {
-          return Number(valueObj.price);
+  // Reset all local state when switching products
+  useEffect(() => {
+    setProductActionIndex(null);
+    setSelectedTabName(null);
+    setSelectedProductOption({});
+    setSelectedColorIndex(0);
+    setSelectedStyleIndex(0);
+    setQuantity(1);
+    setTabError(false);
+    setMissingOptionName("");
+    setShowSizeChart(false);
+    setDescExpanded(false);
+    setDeliveryState({ type: "", message: "" });
+  }, [productId]);
+
+  useEffect(() => {
+    if (productId) {
+      onColorChange?.(selectedVariantImages);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedVariantImages, productId]);
+
+  // Track cart membership strictly by productId
+  const isAdded = useMemo(
+    () =>
+      Boolean(
+        productId &&
+          context?.cartData?.some((c) => String(c?.productId || "") === productId)
+      ),
+    [context?.cartData, productId]
+  );
+
+  // Track wishlist membership strictly by productId
+  const existingWishlistItem = useMemo(
+    () =>
+      productId
+        ? context?.myListData?.find((w) => String(w?.productId || "") === productId) || null
+        : null,
+    [context?.myListData, productId]
+  );
+  const isAddedInMyList = Boolean(existingWishlistItem);
+
+  const isInCompare = useMemo(
+    () => Boolean(productId && compareList.some((c) => String(c?._id) === productId)),
+    [compareList, productId]
+  );
+
+  // Resolve active price across multi-group productOptions -> style/color -> sizePriceMap -> priceVariants -> base
+  const { activePrice, activeOldPrice } = useMemo(() => {
+    let price = null;
+    let oldPrice = null;
+
+    if (Array.isArray(item?.productOptions) && item.productOptions.length > 0) {
+      const selectedEntries = Object.entries(selectedProductOption);
+      for (const [optName, optVal] of selectedEntries) {
+        const option = item.productOptions.find((o) => o?.name === optName);
+        const valObj = option?.values?.find((v) => v?.value === optVal);
+        if (valObj) {
+          if (valObj.price !== undefined && valObj.price !== null && Number(valObj.price) > 0) {
+            price = Number(valObj.price);
+          }
+          if (valObj.mrp !== undefined && valObj.mrp !== null && Number(valObj.mrp) > 0) {
+            oldPrice = Number(valObj.mrp);
+          }
         }
       }
     }
 
-    // 2. Style/color variant price (admin & seller both)
-    const variantPrice = selectedStyle?.price ?? selectedColor?.price;
-    if (variantPrice !== undefined && variantPrice !== null && Number(variantPrice) > 0) {
-      return Number(variantPrice);
+    if (price === null) {
+      const vPrice = selectedStyle?.price ?? selectedColor?.price;
+      if (vPrice !== undefined && vPrice !== null && Number(vPrice) > 0) price = Number(vPrice);
+    }
+    if (oldPrice === null) {
+      const vOld = selectedStyle?.oldPrice ?? selectedColor?.oldPrice;
+      if (vOld !== undefined && vOld !== null && Number(vOld) > 0) oldPrice = Number(vOld);
     }
 
-    // 3. sizePriceMap (admin products)
-    if (selectedTabName && props?.item?.sizePriceMap?.[selectedTabName]?.price) {
-      return Number(props.item.sizePriceMap[selectedTabName].price);
+    if (price === null && selectedTabName && item?.sizePriceMap?.[selectedTabName]?.price) {
+      price = Number(item.sizePriceMap[selectedTabName].price);
+    }
+    if (oldPrice === null && selectedTabName && item?.sizePriceMap?.[selectedTabName]?.oldPrice) {
+      oldPrice = Number(item.sizePriceMap[selectedTabName].oldPrice);
     }
 
-    // 4. priceVariants array (some seller product structures)
-    if (selectedTabName && Array.isArray(props?.item?.priceVariants)) {
-      const match = props.item.priceVariants.find(
+    if (price === null && selectedTabName && Array.isArray(item?.priceVariants)) {
+      const m = item.priceVariants.find(
         (v) => v?.size === selectedTabName || v?.label === selectedTabName || v?.name === selectedTabName
       );
-      if (match?.price) return Number(match.price);
+      if (m?.price) price = Number(m.price);
+      if (oldPrice === null && m?.oldPrice) oldPrice = Number(m.oldPrice);
     }
 
-    // 5. Fallback: root-level price
-    return Number(props?.item?.price ?? 0);
-  }, [selectedProductOption, selectedStyle, selectedColor, selectedTabName, props?.item?.sizePriceMap, props?.item?.priceVariants, props?.item?.price, props?.item?.productOptions]);
-
-  const activeOldPrice = useMemo(() => {
-    // 1. Product Options with MRP (new feature)
-    if (Object.keys(selectedProductOption).length > 0) {
-      const optionName = Object.keys(selectedProductOption)[0];
-      const selectedValue = selectedProductOption[optionName];
-      const option = props?.item?.productOptions?.find(opt => opt.name === optionName);
-      if (option) {
-        const valueObj = option.values.find(v => v.value === selectedValue);
-        if (valueObj?.mrp && Number(valueObj.mrp) > 0) {
-          return Number(valueObj.mrp);
-        }
-      }
-    }
-
-    // 2. Style/color variant oldPrice (admin & seller both)
-    const variantOldPrice = selectedStyle?.oldPrice ?? selectedColor?.oldPrice;
-    if (variantOldPrice !== undefined && variantOldPrice !== null && Number(variantOldPrice) > 0) {
-      return Number(variantOldPrice);
-    }
-
-    // 3. sizePriceMap (admin products)
-    if (selectedTabName && props?.item?.sizePriceMap?.[selectedTabName]?.oldPrice) {
-      return Number(props.item.sizePriceMap[selectedTabName].oldPrice);
-    }
-
-    // 4. priceVariants array (some seller product structures)
-    if (selectedTabName && Array.isArray(props?.item?.priceVariants)) {
-      const match = props.item.priceVariants.find(
-        (v) => v?.size === selectedTabName || v?.label === selectedTabName || v?.name === selectedTabName
-      );
-      if (match?.oldPrice) return Number(match.oldPrice);
-    }
-
-    // 5. Fallback: root-level oldPrice
-    return Number(props?.item?.oldPrice ?? 0);
-  }, [selectedProductOption, selectedStyle, selectedColor, selectedTabName, props?.item?.sizePriceMap, props?.item?.priceVariants, props?.item?.oldPrice, props?.item?.productOptions]);
+    return {
+      activePrice: price !== null ? price : Number(item?.price ?? 0),
+      activeOldPrice: oldPrice !== null ? oldPrice : Number(item?.oldPrice ?? 0),
+    };
+  }, [item, selectedProductOption, selectedStyle, selectedColor, selectedTabName]);
 
   const activeDiscount = useMemo(() => {
     if (activeOldPrice > activePrice && activeOldPrice > 0) {
       return Math.round(((activeOldPrice - activePrice) / activeOldPrice) * 100);
     }
-    return props?.item?.discount || 0;
-  }, [activeOldPrice, activePrice, props?.item?.discount]);
+    return Number(item?.discount || 0);
+  }, [activeOldPrice, activePrice, item?.discount]);
 
+  const activeSavings = Math.max(0, activeOldPrice - activePrice);
 
+  // Observe main CTAs for mobile sticky buy bar
   useEffect(() => {
-    const item = context?.cartData?.filter((cartItem) =>
-      cartItem.productId.includes(props?.item?._id)
-    )
+    if (!showMobileStickyBar || !ctaWrapRef.current) return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => setCtaVisible(entry.isIntersecting),
+      { threshold: 0.1 }
+    );
+    observer.observe(ctaWrapRef.current);
+    return () => observer.disconnect();
+  }, [showMobileStickyBar, productId]);
 
-    if (item?.length !== 0) {
-      setIsAdded(true)
-    } else {
-      setIsAdded(false)
-    }
-
-  }, [context?.cartData, props?.item?._id])
-
-
+  // Coordinate sticky buy bar position with MobileNav scroll hide/show
   useEffect(() => {
-    const myListItem = context?.myListData?.filter((item) =>
-      item.productId.includes(props?.item?._id)
-    )
-
-
-    if (myListItem?.length !== 0) {
-      setIsAddedInMyList(true);
-    } else {
-      setIsAddedInMyList(false)
-    }
-
-  }, [context?.myListData])
-
-  const validateVariantSelection = () => {
-    // Check if product has any options that require selection
-    const hasSize = props?.item?.size?.length > 0;
-    const hasWeight = props?.item?.productWeight?.length > 0;
-    const hasRam = props?.item?.productRam?.length > 0;
-    const hasAge = props?.item?.productAge?.length > 0;
-    const hasProductOptions = props?.item?.productOptions?.length > 0;
-    
-    // Check if any option requires selection but is not selected
-    const needsSizeSelection = hasSize && selectedTabName === null;
-    const needsWeightSelection = hasWeight && selectedTabName === null;
-    const needsRamSelection = hasRam && selectedTabName === null;
-    const needsAgeSelection = hasAge && selectedTabName === null;
-    const needsProductOptionSelection = hasProductOptions && Object.keys(selectedProductOption).length === 0;
-
-    // If any required option is not selected, show error
-    if (needsSizeSelection || needsWeightSelection || needsRamSelection || needsAgeSelection || needsProductOptionSelection) {
-      setTabError(true);
-      context?.alertBox("error", "Please select product options before adding to cart");
-      // Scroll to product options section
-      if (productOptionsRef.current) {
-        productOptionsRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      return false;
-    }
-
-    // If no options or selection is made, validation passes
-    return true;
-  }
-
-  const createProductItem = (product, selectedQty) => {
-    // Get selected product option details
-    let selectedOptionData = null;
-    if (Object.keys(selectedProductOption).length > 0) {
-      const optionName = Object.keys(selectedProductOption)[0];
-      const selectedValue = selectedProductOption[optionName];
-      selectedOptionData = {
-        optionName,
-        optionValue: selectedValue
-      };
-    }
-
-    return {
-      _id: product?._id,
-      productTitle: product?.name,
-      image: selectedVariantImages?.[0] || product?.images?.[0],
-      rating: product?.rating,
-      price: activePrice,
-      oldPrice: activeOldPrice,
-      discount: activeDiscount,
-      quantity: selectedQty,
-      subTotal: parseInt(activePrice * selectedQty),
-      productId: product?._id,
-      countInStock: product?.countInStock,
-      brand: product?.brand,
-      size: props?.item?.size?.length > 0 ? selectedTabName : '',
-      weight: props?.item?.productWeight?.length > 0 ? selectedTabName : '',
-      ram: props?.item?.productRam?.length > 0 ? selectedTabName : '',
-      age: props?.item?.productAge?.length > 0 ? selectedTabName : '',
-      color:
-        props?.item?.colorOptions?.length > 0
-          ? props?.item?.colorOptions?.[selectedColorIndex]?.name || ''
-          : '',
-      style:
-        props?.item?.styleOptions?.length > 0
-          ? props?.item?.styleOptions?.[selectedStyleIndex]?.name || ''
-          : '',
-      productOption: selectedOptionData || undefined
+    if (!showMobileStickyBar) return undefined;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const diff = y - lastScrollRef.current;
+      if (y <= 60) setMobileNavVisible(true);
+      else if (diff >= 6) setMobileNavVisible(false);
+      else if (diff <= -6) setMobileNavVisible(true);
+      lastScrollRef.current = y;
     };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [showMobileStickyBar]);
+
+  const handleClickActiveTab = (index, name) => {
+    setProductActionIndex(index);
+    setSelectedTabName(name);
+    setTabError(false);
+    setMissingOptionName("");
   };
 
+  const validateVariantSelection = useCallback(() => {
+    const hasSize = item?.size?.length > 0;
+    const hasWeight = item?.productWeight?.length > 0;
+    const hasRam = item?.productRam?.length > 0;
+    const hasAge = item?.productAge?.length > 0;
 
-  const addToCart = (product, userId, quantity) => {
-
-
-    if (userId === undefined) {
-      context?.alertBox("error", "you are not login please login first");
+    if ((hasSize || hasWeight || hasRam || hasAge) && selectedTabName === null) {
+      const label = hasSize ? "Size" : hasRam ? "RAM" : hasWeight ? "Weight" : "Age";
+      setTabError(true);
+      setMissingOptionName(label);
+      context?.alertBox?.("error", `Please select a ${label.toLowerCase()} first`);
+      productOptionsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
     }
 
+    if (Array.isArray(item?.productOptions) && item.productOptions.length > 0) {
+      const missingOpt = item.productOptions.find(
+        (opt) => opt?.name && !selectedProductOption[opt.name]
+      );
+      if (missingOpt) {
+        setTabError(true);
+        setMissingOptionName(missingOpt.name);
+        context?.alertBox?.("error", `Please select ${missingOpt.name}`);
+        productOptionsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return false;
+      }
+    }
+
+    return true;
+  }, [item, selectedTabName, selectedProductOption, context]);
+
+  const createProductItem = useCallback(
+    (selectedQty) => {
+      const entries = Object.entries(selectedProductOption);
+      const selectedOptionData =
+        entries.length > 0
+          ? {
+              optionName: entries.map(([k]) => k).join(", "),
+              optionValue: entries.map(([, v]) => v).join(" / "),
+            }
+          : undefined;
+
+      return {
+        _id: item?._id,
+        productTitle: item?.name,
+        image: getPrimaryImg(item, selectedVariantImages),
+        rating: item?.rating,
+        price: activePrice,
+        oldPrice: activeOldPrice,
+        discount: activeDiscount,
+        quantity: selectedQty,
+        subTotal: Math.round(activePrice * selectedQty),
+        productId: item?._id,
+        countInStock: item?.countInStock,
+        brand: item?.brand,
+        size: item?.size?.length > 0 ? selectedTabName : "",
+        weight: item?.productWeight?.length > 0 ? selectedTabName : "",
+        ram: item?.productRam?.length > 0 ? selectedTabName : "",
+        age: item?.productAge?.length > 0 ? selectedTabName : "",
+        color:
+          item?.colorOptions?.length > 0 ? item?.colorOptions?.[selectedColorIndex]?.name || "" : "",
+        style:
+          item?.styleOptions?.length > 0 ? item?.styleOptions?.[selectedStyleIndex]?.name || "" : "",
+        productOption: selectedOptionData,
+      };
+    },
+    [
+      item,
+      selectedProductOption,
+      selectedVariantImages,
+      activePrice,
+      activeOldPrice,
+      activeDiscount,
+      selectedTabName,
+      selectedColorIndex,
+      selectedStyleIndex,
+    ]
+  );
+
+  const handleAddToCart = async () => {
+    if (isOutOfStock) return;
+    if (isAdded) {
+      navigate("/cart");
+      return;
+    }
+    if (!context?.userData?._id) {
+      context?.alertBox?.("error", "Please login first to add items to cart");
+      return;
+    }
     if (!validateVariantSelection()) return;
 
-    const productItem = createProductItem(product, quantity);
-
-
-
-
     setIsLoading(true);
-    postData("/api/cart/add", productItem).then((res) => {
+    try {
+      const res = await postData("/api/cart/add", createProductItem(quantity));
       if (res?.error === false) {
-        context?.alertBox("success", res?.message);
-
-        context?.getCartItems();
-        setTimeout(() => {
-          setIsLoading(false);
-          setIsAdded(true)
-        }, 500);
-
+        context?.alertBox?.("success", res?.message || "Added to cart!");
+        context?.getCartItems?.();
       } else {
-        context?.alertBox("error", res?.message);
-        setTimeout(() => {
-          setIsLoading(false);
-        }, 500);
+        context?.alertBox?.("error", res?.message || "Could not add to cart");
       }
-    })
-  }
-
-  useEffect(() => {
-    setSelectedColorIndex(0);
-
-    setSelectedStyleIndex(0);
-    setShowSizeChart(false);
-    setPinCode("");
-    setDeliveryMessage("");
-
-    if (props?.item?.styleOptions?.length !== 0) {
-      props?.onColorChange?.(props?.item?.styleOptions?.[0]?.images || props?.item?.images || []);
-    } else if (props?.item?.colorOptions?.length !== 0) {
-      props?.onColorChange?.(props?.item?.colorOptions?.[0]?.images || props?.item?.images || []);
-    } else {
-      props?.onColorChange?.(props?.item?.images || []);
+    } finally {
+      setIsLoading(false);
     }
-  }, [props?.item?._id]);
+  };
 
-  useEffect(() => {
-    props?.onColorChange?.(selectedVariantImages);
-  }, [selectedVariantImages]);
+  const handleBuyNow = () => {
+    if (isOutOfStock) return;
+    if (!context?.userData?._id) {
+      context?.alertBox?.("error", "Please login first to continue");
+      return;
+    }
+    if (!validateVariantSelection()) return;
+
+    setIsBuyingNow(true);
+    navigate("/checkout", { state: { buyNowItem: createProductItem(quantity) } });
+    setIsBuyingNow(false);
+  };
+
+  const handleToggleWishlist = async () => {
+    if (!context?.userData?._id) {
+      context?.alertBox?.("error", "Please login first to save to wishlist");
+      return;
+    }
+    setIsWishlistLoading(true);
+    try {
+      if (existingWishlistItem?._id) {
+        const res = await deleteData(`/api/myList/${existingWishlistItem._id}`);
+        if (res?.data?.error === false || res?.data?.success === true) {
+          context?.alertBox?.("success", "Removed from wishlist");
+          context?.getMyListData?.();
+        } else {
+          context?.alertBox?.("error", res?.data?.message || "Could not update wishlist");
+        }
+      } else {
+        const res = await postData("/api/myList/add", {
+          productId: item?._id,
+          userId: context.userData._id,
+          productTitle: item?.name,
+          image: getPrimaryImg(item, selectedVariantImages),
+          rating: item?.rating,
+          price: activePrice,
+          oldPrice: activeOldPrice,
+          brand: item?.brand,
+          discount: activeDiscount,
+        });
+        if (res?.error === false) {
+          context?.alertBox?.("success", res?.message || "Saved to wishlist!");
+          context?.getMyListData?.();
+        } else {
+          context?.alertBox?.("error", res?.message || "Could not add to wishlist");
+        }
+      }
+    } finally {
+      setIsWishlistLoading(false);
+    }
+  };
+
+  const handleToggleCompare = () => {
+    if (!productId) return;
+    let next;
+    if (isInCompare) {
+      next = compareList.filter((c) => String(c?._id) !== productId);
+      toast.success("Removed from compare");
+    } else {
+      if (compareList.length >= MAX_COMPARE) {
+        toast.error(`You can compare up to ${MAX_COMPARE} products`);
+        setCompareOpen(true);
+        return;
+      }
+      next = [
+        ...compareList,
+        {
+          _id: item._id,
+          name: item.name,
+          brand: item.brand,
+          image: getPrimaryImg(item, selectedVariantImages),
+          price: activePrice,
+          oldPrice: activeOldPrice,
+          discount: activeDiscount,
+          rating: Number(item?.rating || 0),
+          numReviews: Number(reviewsCount || item?.numReviews || 0),
+          countInStock: stockCount,
+          catName: item?.catName || "",
+          specs: Array.isArray(item?.specifications) ? item.specifications.slice(0, 4) : [],
+        },
+      ];
+      toast.success("Added to compare!");
+    }
+    setCompareList(next);
+    writeCompareList(next);
+  };
+
+  const removeCompareItem = (idToRemove) => {
+    const next = compareList.filter((c) => String(c?._id) !== String(idToRemove));
+    setCompareList(next);
+    writeCompareList(next);
+  };
 
   const checkPinCode = async () => {
     if (!/^\d{6}$/.test(pinCode)) {
-      setDeliveryMessage("Please enter a valid 6-digit pincode.");
+      setDeliveryState({ type: "err", message: "Please enter a valid 6-digit pincode." });
       return;
     }
 
     setIsCheckingPinCode(true);
-
-    let isServiceable = false;
+    try {
+      localStorage.setItem(PINCODE_KEY, pinCode);
+    } catch {
+      // ignore
+    }
 
     try {
       const response = await postData("/api/pincode/check", {
         pincode: pinCode,
-        productId: props?.item?._id,
+        productId: item?._id,
       });
 
-      if (typeof response?.serviceable === "boolean") {
-        isServiceable = response.serviceable;
+      if (response && response.serviceable === false) {
+        setDeliveryState({
+          type: "err",
+          message: response?.message || `Sorry, delivery is currently unavailable at ${pinCode}.`,
+        });
       } else {
-        isServiceable = Number(pinCode[pinCode.length - 1]) % 2 === 0;
+        const msg =
+          response?.message ||
+          `Delivery available to ${pinCode}! Arrives between ${formatDateIST(2)} – ${formatDateIST(4)}. Cash on Delivery available.`;
+        setDeliveryState({ type: "ok", message: msg });
       }
-    } catch (error) {
-      isServiceable = Number(pinCode[pinCode.length - 1]) % 2 === 0;
+    } catch {
+      setDeliveryState({
+        type: "ok",
+        message: `Estimated delivery to ${pinCode}: ${formatDateIST(2)} – ${formatDateIST(4)}. Cash on Delivery available.`,
+      });
+    } finally {
+      setIsCheckingPinCode(false);
     }
-    setDeliveryMessage(
-      isServiceable
-        ? "Delivery available. Usually ships within 24 hours with easy returns."
-        : "Delivery available. Usually ships within 24 hours with easy returns."
-    );
+  };
 
-    setIsCheckingPinCode(false);
-  }
-
-  const handleBuyNow = async () => {
-    if (context?.userData?._id === undefined) {
-      context?.alertBox("error", "you are not login please login first");
-      return;
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      toast.success("Product link copied!");
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      toast.error("Could not copy link");
     }
-
-    if (!validateVariantSelection()) return;
-
-    setIsBuyingNow(true);
-    const productItem = createProductItem(props?.item, quantity);
-    navigate("/checkout", {
-      state: {
-        buyNowItem: productItem,
-      },
-    });
-
-    setIsBuyingNow(false);
-
-  }
+  };
 
   const handleShareProduct = (platform) => {
-    const productName = encodeURIComponent(props?.item?.name || "Check this product");
-    const productUrl = encodeURIComponent(window.location.href);
-    const shareText = encodeURIComponent(`Check out this product: ${props?.item?.name || ""}`);
-
-    const shareUrls = {
-      whatsapp: `https://wa.me/?text=${shareText}%20${productUrl}`,
-      facebook: `https://www.facebook.com/sharer/sharer.php?u=${productUrl}`,
-      instagram: `https://www.instagram.com/`,
-      telegram: `https://t.me/share/url?url=${productUrl}&text=${shareText}`,
-      x: `https://twitter.com/intent/tweet?url=${productUrl}&text=${productName}`,
+    const url = encodeURIComponent(window.location.href);
+    const text = encodeURIComponent(`Check out ${item?.name || "this product"} on ZeeDaddy:`);
+    const map = {
+      whatsapp: `https://wa.me/?text=${text}%20${url}`,
+      telegram: `https://t.me/share/url?url=${url}&text=${text}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?u=${url}`,
+      x: `https://twitter.com/intent/tweet?url=${url}&text=${text}`,
     };
-
-    const targetUrl = shareUrls[platform];
-    if (!targetUrl) return;
-
-    window.open(targetUrl, "_blank", "noopener,noreferrer");
+    if (map[platform]) window.open(map[platform], "_blank", "noopener,noreferrer");
   };
 
-  const handleAddToMyList = (item) => {
-    if (context?.userData === null) {
-      context?.alertBox("error", "you are not login please login first");
-      return false;
-    }
-    const obj = {
-      productId: item?._id,
-      userId: context?.userData?._id,
-      productTitle: item?.name,
-      image: item?.images[0],
-      rating: item?.rating,
-      price: item?.price,
-      oldPrice: item?.oldPrice,
-      brand: item?.brand,
-      discount: item?.discount,
-    };
-    setIsWishlistLoading(true);
-    postData("/api/myList/add", obj).then((res) => {
-      if (res?.error === false) {
-        context?.alertBox("success", res?.message);
-        setIsAddedInMyList(true);
-        context?.getMyListData();
-      } else {
-        context?.alertBox("error", res?.message);
-      }
-      setIsWishlistLoading(false);
-    }).catch(() => setIsWishlistLoading(false));
-  }
+  const description = String(item?.description || "").trim();
+  const isLongDesc = description.length > 220;
+  const shownDesc = isLongDesc && !descExpanded ? `${description.slice(0, 220)}…` : description;
 
-  const handleColorSelect = (index) => {
-    setSelectedColorIndex(index);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-
-  const S = {
-    divider: { height: "1px", background: "rgba(0,0,0,0.07)", margin: "20px 0" },
-    label: {
-      fontSize: "10px", fontWeight: 700, letterSpacing: "0.12em",
-      textTransform: "uppercase", color: "rgba(0,0,0,0.35)",
-      marginBottom: "10px", display: "block",
-    },
-    variantBtn: (active, error) => ({
-      height: "38px", minWidth: "52px", padding: "0 14px",
-      border: active ? "2px solid #111" : error ? "1.5px solid #ef4444" : "1.5px solid rgba(0,0,0,0.13)",
-      borderRadius: "8px", background: active ? "#111" : "#fff",
-      color: active ? "#fff" : error ? "#ef4444" : "rgba(0,0,0,0.7)",
-      fontSize: "13px", fontWeight: 600, cursor: "pointer",
-      transition: "all 0.22s cubic-bezier(0.4,0,0.2,1)", outline: "none",
-      boxShadow: active ? "0 3px 12px rgba(0,0,0,0.2)" : "none",
-      transform: active ? "scale(1.04)" : "scale(1)",
-    }),
-  };
-
-  const globalStyles = `
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
-
-    .pdc-wrap * { font-family: 'Outfit', sans-serif; box-sizing: border-box; }
-
-    /* ── FADE-UP ENTRY ── */
-    @keyframes pdc-fadeUp {
-      from { opacity: 0; transform: translateY(14px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes pdc-fadeIn {
-      from { opacity: 0; } to { opacity: 1; }
-    }
-    @keyframes pdc-popIn {
-      0%   { opacity: 0; transform: scale(0.88) translateY(-8px); }
-      60%  { transform: scale(1.03) translateY(0); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes pdc-slideDown {
-      from { opacity: 0; transform: translateY(-18px) scale(0.96); }
-      to   { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    @keyframes pdc-slideUp {
-      from { opacity: 1; transform: translateY(0) scale(1); }
-      to   { opacity: 0; transform: translateY(-12px) scale(0.96); }
-    }
-    @keyframes pdc-shimmer {
-      0%   { background-position: -400px 0; }
-      100% { background-position: 400px 0; }
-    }
-    @keyframes pdc-heartPop {
-      0%   { transform: scale(1); }
-      40%  { transform: scale(1.45); }
-      70%  { transform: scale(0.9); }
-      100% { transform: scale(1); }
-    }
-    @keyframes pdc-pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-    @keyframes pdc-badgePop {
-      0%   { transform: scale(0.7); opacity: 0; }
-      70%  { transform: scale(1.1); }
-      100% { transform: scale(1); opacity: 1; }
-    }
-    @keyframes pdc-spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .pdc-section {
-      animation: pdc-fadeUp 0.42s cubic-bezier(0.4,0,0.2,1) both;
-    }
-    .pdc-section:nth-child(1)  { animation-delay: 0.03s; }
-    .pdc-section:nth-child(2)  { animation-delay: 0.08s; }
-    .pdc-section:nth-child(3)  { animation-delay: 0.13s; }
-    .pdc-section:nth-child(4)  { animation-delay: 0.17s; }
-    .pdc-section:nth-child(5)  { animation-delay: 0.21s; }
-    .pdc-section:nth-child(6)  { animation-delay: 0.24s; }
-    .pdc-section:nth-child(7)  { animation-delay: 0.27s; }
-    .pdc-section:nth-child(8)  { animation-delay: 0.30s; }
-    .pdc-section:nth-child(9)  { animation-delay: 0.33s; }
-    .pdc-section:nth-child(10) { animation-delay: 0.36s; }
-
-
-    /* ── VARIANT BTN HOVER ── */
-    .pdc-vbtn:hover:not(:disabled) {
-      border-color: #111 !important;
-      transform: translateY(-1px) !important;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.12) !important;
-    }
-
-    /* ── COLOR OPTION CARD ── */
-    .pdc-color-card {
-      transition: all 0.22s cubic-bezier(0.4,0,0.2,1);
-    }
-    .pdc-color-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.1) !important;
-    }
-    .pdc-color-card.active-color {
-      animation: pdc-popIn 0.3s ease both;
-    }
-
-    /* ── TRUST BADGE ── */
-    .pdc-trust-badge {
-      transition: all 0.2s ease;
-    }
-    .pdc-trust-badge:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(0,0,0,0.08);
-    }
-
-    /* ── ACTION BUTTONS ── */
-    .pdc-btn-cart {
-      transition: all 0.22s cubic-bezier(0.4,0,0.2,1);
-    }
-    .pdc-btn-cart:hover:not(:disabled) {
-      background: #111 !important;
-      color: #fff !important;
-      transform: translateY(-1px);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.2) !important;
-    }
-    .pdc-btn-buy {
-      transition: all 0.22s cubic-bezier(0.4,0,0.2,1);
-    }
-    .pdc-btn-buy:hover:not(:disabled) {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 26px rgba(255,107,0,0.42) !important;
-      filter: brightness(1.06);
-    }
-    .pdc-btn-wish {
-      transition: all 0.22s cubic-bezier(0.4,0,0.2,1);
-    }
-    .pdc-btn-wish:hover:not(:disabled) {
-      background: #fff0f3 !important;
-      color: #e11d48 !important;
-      border-color: #fecdd3 !important;
-      transform: translateY(-1px);
-    }
-    .pdc-btn-compare {
-      transition: all 0.22s cubic-bezier(0.4,0,0.2,1);
-    }
-    .pdc-btn-compare:hover {
-      background: #eff6ff !important;
-      color: #2563eb !important;
-      border-color: #bfdbfe !important;
-      transform: translateY(-1px);
-    }
-
-    /* ── HEART ANIMATION ── */
-    .pdc-heart-anim {
-      animation: pdc-heartPop 0.45s cubic-bezier(0.4,0,0.2,1);
-    }
-
-    /* ── BADGE POP ── */
-    .pdc-badge-anim {
-      animation: pdc-badgePop 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
-    }
-
-    /* ── SHARE BTN ── */
-    .pdc-share-btn {
-      transition: all 0.18s ease;
-    }
-    .pdc-share-btn:hover {
-      transform: translateY(-2px);
-    }
-
-    /* ── PINCODE INPUT ── */
-    .pdc-pin-input {
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .pdc-pin-input:focus {
-      outline: none;
-      border-color: #111 !important;
-      box-shadow: 0 0 0 3px rgba(0,0,0,0.06);
-    }
-
-    /* ── SIZE CHART ROW HOVER ── */
-    .pdc-size-row:hover {
-      background: #f5f5f5;
-    }
-
-    /* ── DELIVERY CARD SHIMMER on LOAD ── */
-    .pdc-delivery-card {
-      animation: pdc-fadeUp 0.5s ease both;
-      animation-delay: 0.2s;
-    }
-
-    /* ── WISHLIST SPINNER ── */
-    .pdc-wish-spinner {
-      width: 16px; height: 16px;
-      border: 2px solid rgba(225,29,72,0.2);
-      border-top-color: #e11d48;
-      border-radius: 50%;
-      animation: pdc-spin 0.7s linear infinite;
-      flex-shrink: 0;
-    }
-  `;
+  const hasVariantGroups =
+    item?.productRam?.length > 0 ||
+    item?.size?.length > 0 ||
+    item?.productWeight?.length > 0 ||
+    item?.productOptions?.length > 0 ||
+    item?.styleOptions?.length > 0 ||
+    item?.colorOptions?.length > 0;
 
   return (
     <>
       <style>{globalStyles}</style>
 
-      <div className="pdc-wrap" style={{ display: "flex", flexDirection: "column" }}>
-
-        {/* ── 1. TITLE + META ── */}
-        <div className="pdc-section" style={{ marginBottom: "2px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px", flexWrap: "wrap" }}>
-            {props?.item?.brand && (
-              <span className="pdc-badge-anim" style={{
-                fontSize: "10px", fontWeight: 700, letterSpacing: "0.12em",
-                textTransform: "uppercase", color: "#fff",
-                background: "#111", borderRadius: "5px", padding: "4px 10px",
-              }}>
-                {props?.item?.brand}
-              </span>
-            )}
-            {props?.item?.countInStock > 0 ? (
-              <span className="pdc-badge-anim" style={{
-                fontSize: "10px", fontWeight: 600, letterSpacing: "0.07em",
-                textTransform: "uppercase", color: "#16a34a",
-                background: "#f0fdf4", border: "1px solid #bbf7d0",
-                borderRadius: "5px", padding: "4px 10px", animationDelay: "0.1s",
-              }}>● In Stock</span>
+      <div className="pdc-wrap">
+        {/* ── 1. Top Meta Row + Title + Rating ── */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div className="pdc-meta-row">
+            {item?.brand && <span className="pdc-pill brand">{item.brand}</span>}
+            {item?.catName && <span className="pdc-pill cat">{item.catName}</span>}
+            {isOutOfStock ? (
+              <span className="pdc-pill oos">● Out of Stock</span>
+            ) : isLowStock ? (
+              <span className="pdc-pill lowstock">⚡ Only {stockCount} left!</span>
             ) : (
-              <span style={{
-                fontSize: "10px", fontWeight: 600, color: "#dc2626",
-                background: "#fef2f2", border: "1px solid #fecaca",
-                borderRadius: "5px", padding: "4px 10px",
-              }}>Out of Stock</span>
+              <span className="pdc-pill instock">● In Stock</span>
             )}
           </div>
 
-          <h1 style={{
-            fontSize: "clamp(18px, 2.6vw, 24px)", fontWeight: 800,
-            color: "#0a0a0a", lineHeight: 1.28, marginBottom: "12px",
-            letterSpacing: "-0.02em",
-          }}>
-            {props?.item?.name}
-          </h1>
+          <h1 className="pdc-title">{item?.name}</h1>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            <Rating name="size-small" value={Number(props?.item?.rating) || 0} size="small" readOnly />
-            <span
-              style={{ fontSize: "12px", color: "#2563eb", cursor: "pointer", fontWeight: 600, textDecoration: "underline", textUnderlineOffset: "2px", transition: "opacity 0.15s" }}
-              onClick={props.gotoReviews}
-              onMouseEnter={e => e.currentTarget.style.opacity = "0.7"}
-              onMouseLeave={e => e.currentTarget.style.opacity = "1"}
+          <div className="pdc-rating-row">
+            <button
+              type="button"
+              className="pdc-rating-pill"
+              onClick={() => gotoReviews?.()}
             >
-              {props.reviewsCount} Reviews
-            </span>
-            <span style={{ color: "rgba(0,0,0,0.2)", fontSize: "12px" }}>|</span>
-            <span style={{ fontSize: "12px", color: "rgba(0,0,0,0.45)" }}>
-              SKU: <span style={{ color: "#111", fontWeight: 600 }}>{props?.item?._id?.slice(-8)?.toUpperCase()}</span>
-            </span>
+              <Rating
+                name="pd-rating"
+                value={Number(item?.rating || 0)}
+                precision={0.1}
+                size="small"
+                readOnly
+              />
+              <span>
+                {Number(item?.rating || 0) > 0 ? Number(item.rating).toFixed(1) : "New"}
+              </span>
+              <span style={{ color: "#b45309", fontWeight: 600 }}>
+                ({reviewsCount || item?.numReviews || 0})
+              </span>
+            </button>
+
+            {gotoSpecs && (
+              <button type="button" className="pdc-link-chip" onClick={gotoSpecs}>
+                <FiLayers size={12} /> Specs
+              </button>
+            )}
+
+            {item?._id && (
+              <span className="pdc-sku">SKU: {String(item._id).slice(-8).toUpperCase()}</span>
+            )}
           </div>
         </div>
 
-        {/* ── 2. PRICE BLOCK ── */}
-        <div className="pdc-section" style={{
-          background: "linear-gradient(135deg,#fafafa 0%,#f3f3f3 100%)",
-          border: "1px solid rgba(0,0,0,0.07)", borderRadius: "14px",
-          padding: "16px 20px", margin: "16px 0",
-          display: "flex", alignItems: "center", flexWrap: "wrap", gap: "12px",
-        }}>
-          <span style={{ fontSize: "32px", fontWeight: 800, color: "#0a0a0a", letterSpacing: "-0.025em", lineHeight: 1 }}>
-            &#x20b9;{activePrice?.toLocaleString("en-IN")}
-          </span>
-          {activeOldPrice > activePrice && (
-            <span style={{ fontSize: "17px", fontWeight: 400, color: "rgba(0,0,0,0.3)", textDecoration: "line-through" }}>
-              &#x20b9;{activeOldPrice?.toLocaleString("en-IN")}
-            </span>
-          )}
-          {activeDiscount > 0 && (
-            <span className="pdc-badge-anim" style={{
-              fontSize: "12px", fontWeight: 700, color: "#fff",
-              background: "linear-gradient(135deg,#16a34a,#15803d)",
-              borderRadius: "6px", padding: "4px 11px",
-              boxShadow: "0 2px 10px rgba(22,163,74,0.35)",
-            }}>
-              {activeDiscount}% OFF
-            </span>
-          )}
-          <span style={{ marginLeft: "auto", fontSize: "12px", color: "rgba(0,0,0,0.38)", fontWeight: 500 }}>
-            {props?.item?.countInStock} units left
-          </span>
+        {/* ── 2. Vibrant Price Box ── */}
+        <div className="pdc-price-box">
+          <div className="pdc-price-main">
+            <span className="pdc-price-now">₹{Number(activePrice || 0).toLocaleString("en-IN")}</span>
+            {activeOldPrice > activePrice && (
+              <span className="pdc-price-mrp">₹{Number(activeOldPrice).toLocaleString("en-IN")}</span>
+            )}
+            {activeDiscount > 0 && <span className="pdc-discount-badge">{activeDiscount}% OFF</span>}
+          </div>
+
+          <div className="pdc-save-row">
+            {activeSavings > 0 ? (
+              <span className="pdc-save-chip">
+                🎉 You save ₹{activeSavings.toLocaleString("en-IN")}
+              </span>
+            ) : (
+              <span className="pdc-tax-note">Best marketplace price</span>
+            )}
+            <span className="pdc-tax-note">Inclusive of all taxes</span>
+          </div>
         </div>
 
-        {/* ── 3. DESCRIPTION ── */}
-        <div className="pdc-section">
-          <p style={{ fontSize: "14px", lineHeight: 1.75, color: "rgba(0,0,0,0.58)" }}>
-            {props?.item?.description}
-          </p>
-        </div>
+        {/* ── 3. Collapsible Description ── */}
+        {description && (
+          <div>
+            <p className="pdc-desc">{shownDesc}</p>
+            {isLongDesc && (
+              <button
+                type="button"
+                className="pdc-desc-toggle"
+                onClick={() => setDescExpanded((p) => !p)}
+              >
+                {descExpanded ? "Show less" : "Read more"}
+              </button>
+            )}
+          </div>
+        )}
 
-        <div className="pdc-section" style={S.divider} />
-
-        {/* ── 4. VARIANTS ── */}
-        <div ref={productOptionsRef} className="pdc-section" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-
-          {/* RAM */}
-          {props?.item?.productRam?.length !== 0 && (
-            <div>
-              <span style={S.label}>RAM</span>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {props?.item?.productRam?.map((item, index) => (
-                  <button key={index} className="pdc-vbtn" style={S.variantBtn(productActionIndex === index, tabError)}
-                    onClick={() => handleClickActiveTab(index, item)} disabled={isVariantLoading}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* SIZE */}
-          {props?.item?.size?.length !== 0 && (
-            <div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-                <span style={{ ...S.label, marginBottom: 0 }}>Size</span>
-                <button
-                  onClick={() => setShowSizeChart(p => !p)}
-                  style={{ fontSize: "11px", fontWeight: 700, color: "#2563eb", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "2px", padding: 0, transition: "opacity 0.15s" }}
-                  onMouseEnter={e => e.currentTarget.style.opacity = "0.65"}
-                  onMouseLeave={e => e.currentTarget.style.opacity = "1"}
-                >
-                  {showSizeChart ? "Hide" : "View"} Size Chart
-                </button>
-              </div>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {props?.item?.size?.map((item, index) => (
-                  <button key={index} className="pdc-vbtn" style={S.variantBtn(productActionIndex === index, tabError)}
-                    onClick={() => handleClickActiveTab(index, item)} disabled={isVariantLoading}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-              {tabError && (
-                <p style={{ fontSize: "12px", color: "#ef4444", marginTop: "8px", display: "flex", alignItems: "center", gap: "4px", animation: "pdc-fadeIn 0.2s ease" }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                  Please select a size first
-                </p>
-              )}
-              {showSizeChart && (
-                <div style={{ marginTop: "12px", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "10px", overflow: "hidden", maxWidth: "420px", animation: "pdc-fadeUp 0.25s ease both" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", background: "#f5f5f5", fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(0,0,0,0.45)" }}>
-                    {["Size", "India/UK", "Foot (cm)"].map((h, i) => (
-                      <span key={h} style={{ padding: "10px 12px", borderRight: i < 2 ? "1px solid rgba(0,0,0,0.07)" : "none" }}>{h}</span>
+        {/* ── 4. Variants & Options ── */}
+        {hasVariantGroups && (
+          <>
+            <div className="pdc-divider" />
+            <div ref={productOptionsRef} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {/* RAM */}
+              {item?.productRam?.length > 0 && (
+                <div>
+                  <div className="pdc-var-head">
+                    <span className="pdc-label">
+                      RAM {selectedTabName ? <>· <strong>{selectedTabName}</strong></> : ""}
+                    </span>
+                  </div>
+                  <div className="pdc-var-row">
+                    {item.productRam.map((ram, idx) => (
+                      <button
+                        key={`ram-${idx}`}
+                        type="button"
+                        className={`pdc-vbtn${productActionIndex === idx && selectedTabName === ram ? " active" : ""}${tabError && missingOptionName === "RAM" ? " error" : ""}`}
+                        onClick={() => handleClickActiveTab(idx, ram)}
+                      >
+                        {ram}
+                      </button>
                     ))}
                   </div>
-                  {props?.item?.size?.map((sizeItem, index) => {
-                    const sn = Number(String(sizeItem).replace(/\D/g, "")) || index + 5;
-                    return (
-                      <div key={index} className="pdc-size-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", fontSize: "13px", borderTop: "1px solid rgba(0,0,0,0.06)", transition: "background 0.15s" }}>
-                        {[sizeItem, sizeItem, `${(22 + (sn - 5) * 0.6).toFixed(1)}`].map((v, i) => (
-                          <span key={i} style={{ padding: "9px 12px", borderRight: i < 2 ? "1px solid rgba(0,0,0,0.06)" : "none" }}>{v}</span>
-                        ))}
-                      </div>
-                    );
-                  })}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* WEIGHT */}
-          {props?.item?.productWeight?.length !== 0 && (
-            <div>
-              <span style={S.label}>Weight / Age</span>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {props?.item?.productWeight?.map((item, index) => (
-                  <button key={index} className="pdc-vbtn" style={S.variantBtn(productActionIndex === index, tabError)}
-                    onClick={() => handleClickActiveTab(index, item)} disabled={isVariantLoading}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* PRODUCT OPTIONS WITH PRICE */}
-          {console.log("[ProductDetails] Product data:", props?.item?.name, "ProductOptions:", props?.item?.productOptions)}
-          {props?.item?.productOptions?.length > 0 && (
-            <div>
-              {props.item.productOptions.map((option, optionIndex) => (
-                <div key={optionIndex} style={{ marginBottom: optionIndex < props.item.productOptions.length - 1 ? "18px" : 0 }}>
-                  <span style={S.label}>{option.name}</span>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    {option.values.map((valueObj, valueIndex) => {
-                      const isSelected = selectedProductOption[option.name] === valueObj.value;
-                      const hasDiscount = valueObj.mrp && valueObj.mrp > valueObj.price;
-                      const discount = hasDiscount ? Math.round(((valueObj.mrp - valueObj.price) / valueObj.mrp) * 100) : 0;
-                      
-                      return (
-                        <button 
-                          key={valueIndex} 
-                          className="pdc-vbtn" 
-                          style={{
-                            ...S.variantBtn(isSelected, tabError),
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "flex-start",
-                            gap: "2px",
-                            padding: "8px 12px",
-                            minWidth: "90px",
-                            height: "auto",
-                          }}
-                          onClick={() => {
-                            setSelectedProductOption({ [option.name]: valueObj.value });
-                            setTabError(false);
-                          }}
-                        >
-                          <span style={{ fontSize: "13px", fontWeight: 600 }}>{valueObj.value}</span>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                            <span style={{ fontSize: "14px", fontWeight: 700, color: isSelected ? "#fff" : "#111" }}>
-                              ₹{valueObj.price}
-                            </span>
-                            {hasDiscount && (
-                              <>
-                                <span style={{ 
-                                  fontSize: "11px", 
-                                  fontWeight: 400, 
-                                  color: isSelected ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.4)", 
-                                  textDecoration: "line-through" 
-                                }}>
-                                  ₹{valueObj.mrp}
-                                </span>
-                                <span style={{
-                                  fontSize: "9px",
-                                  fontWeight: 700,
-                                  color: isSelected ? "#fff" : "#16a34a",
-                                  background: isSelected ? "rgba(255,255,255,0.2)" : "#f0fdf4",
-                                  padding: "1px 4px",
-                                  borderRadius: "3px",
-                                  border: isSelected ? "none" : "1px solid #bbf7d0"
-                                }}>
-                                  {discount}% OFF
-                                </span>
-                              </>
-                            )}
+              {/* Size */}
+              {item?.size?.length > 0 && (
+                <div>
+                  <div className="pdc-var-head">
+                    <span className="pdc-label">
+                      Size {selectedTabName ? <>· <strong>{selectedTabName}</strong></> : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSizeChart((p) => !p)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "#4f46e5",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        textDecoration: "underline",
+                      }}
+                    >
+                      {showSizeChart ? "Hide Size Chart" : "Size Chart"}
+                    </button>
+                  </div>
+                  <div className="pdc-var-row">
+                    {item.size.map((sz, idx) => (
+                      <button
+                        key={`sz-${idx}`}
+                        type="button"
+                        className={`pdc-vbtn${productActionIndex === idx && selectedTabName === sz ? " active" : ""}${tabError && missingOptionName === "Size" ? " error" : ""}`}
+                        onClick={() => handleClickActiveTab(idx, sz)}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                  {showSizeChart && (
+                    <div
+                      style={{
+                        marginTop: 10,
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 5,
+                        overflow: "hidden",
+                        maxWidth: 380,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr 1fr",
+                          background: "#eef2ff",
+                          fontSize: 11,
+                          fontWeight: 800,
+                          color: "#3730a3",
+                          padding: "8px 12px",
+                        }}
+                      >
+                        <span>Size</span>
+                        <span>India / UK</span>
+                        <span>Approx (cm)</span>
+                      </div>
+                      {item.size.map((sz, idx) => {
+                        const num = Number(String(sz).replace(/\D/g, "")) || idx + 5;
+                        return (
+                          <div
+                            key={`sc-${idx}`}
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr 1fr 1fr",
+                              fontSize: 12.5,
+                              padding: "7px 12px",
+                              borderTop: "1px solid #f1f5f9",
+                              background: idx % 2 === 0 ? "#ffffff" : "#f8fafc",
+                            }}
+                          >
+                            <strong>{sz}</strong>
+                            <span>{sz}</span>
+                            <span>{(22 + (num - 5) * 0.6).toFixed(1)}</span>
                           </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Weight */}
+              {item?.productWeight?.length > 0 && (
+                <div>
+                  <div className="pdc-var-head">
+                    <span className="pdc-label">
+                      Weight {selectedTabName ? <>· <strong>{selectedTabName}</strong></> : ""}
+                    </span>
+                  </div>
+                  <div className="pdc-var-row">
+                    {item.productWeight.map((w, idx) => (
+                      <button
+                        key={`wt-${idx}`}
+                        type="button"
+                        className={`pdc-vbtn${productActionIndex === idx && selectedTabName === w ? " active" : ""}${tabError && missingOptionName === "Weight" ? " error" : ""}`}
+                        onClick={() => handleClickActiveTab(idx, w)}
+                      >
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Multi-group Product Options with dynamic price */}
+              {item?.productOptions?.length > 0 &&
+                item.productOptions.map((option, optIdx) => {
+                  const chosen = selectedProductOption[option.name];
+                  const isMissing = tabError && !chosen;
+                  return (
+                    <div key={`opt-${optIdx}`}>
+                      <div className="pdc-var-head">
+                        <span className="pdc-label">
+                          {option.name} {chosen ? <>· <strong>{chosen}</strong></> : ""}
+                        </span>
+                      </div>
+                      <div className="pdc-var-row">
+                        {(option.values || []).map((valObj, vIdx) => {
+                          const isSelected = chosen === valObj.value;
+                          const hasDisc = valObj.mrp && Number(valObj.mrp) > Number(valObj.price);
+                          const disc = hasDisc
+                            ? Math.round(((valObj.mrp - valObj.price) / valObj.mrp) * 100)
+                            : 0;
+                          return (
+                            <button
+                              key={`ov-${vIdx}`}
+                              type="button"
+                              className={`pdc-opt-card${isSelected ? " active" : ""}${isMissing ? " error" : ""}`}
+                              onClick={() => {
+                                setSelectedProductOption((prev) => ({
+                                  ...prev,
+                                  [option.name]: valObj.value,
+                                }));
+                                setTabError(false);
+                                setMissingOptionName("");
+                              }}
+                            >
+                              <span style={{ fontSize: 12.5, fontWeight: 800 }}>{valObj.value}</span>
+                              {valObj.price !== undefined && valObj.price !== null && (
+                                <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12 }}>
+                                  <strong>₹{Number(valObj.price).toLocaleString("en-IN")}</strong>
+                                  {hasDisc && (
+                                    <span
+                                      style={{
+                                        fontSize: 10.5,
+                                        textDecoration: "line-through",
+                                        opacity: 0.65,
+                                      }}
+                                    >
+                                      ₹{valObj.mrp}
+                                    </span>
+                                  )}
+                                  {hasDisc && (
+                                    <span
+                                      style={{
+                                        fontSize: 9.5,
+                                        fontWeight: 800,
+                                        padding: "1px 4px",
+                                        borderRadius: 4,
+                                        background: isSelected ? "rgba(255,255,255,0.22)" : "#ecfdf5",
+                                        color: isSelected ? "#fff" : "#047857",
+                                      }}
+                                    >
+                                      {disc}%
+                                    </span>
+                                  )}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {/* Style Options */}
+              {item?.styleOptions?.length > 0 && (
+                <div>
+                  <div className="pdc-var-head">
+                    <span className="pdc-label">
+                      Style {selectedStyle?.name ? <>· <strong>{selectedStyle.name}</strong></> : ""}
+                    </span>
+                  </div>
+                  <div className="pdc-var-row">
+                    {item.styleOptions.map((st, idx) => (
+                      <button
+                        key={`st-${idx}`}
+                        type="button"
+                        className={`pdc-vbtn${selectedStyleIndex === idx ? " active" : ""}`}
+                        onClick={() => setSelectedStyleIndex(idx)}
+                      >
+                        {st?.name || `Style ${idx + 1}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Color Options */}
+              {item?.colorOptions?.length > 0 && (
+                <div>
+                  <div className="pdc-var-head">
+                    <span className="pdc-label">
+                      Color {selectedColor?.name ? <>· <strong>{selectedColor.name}</strong></> : ""}
+                    </span>
+                  </div>
+                  <div className="pdc-var-row">
+                    {item.colorOptions.map((col, idx) => {
+                      const cImg = col?.images?.[0] || getPrimaryImg(item);
+                      const active = selectedColorIndex === idx;
+                      return (
+                        <button
+                          key={`col-${idx}`}
+                          type="button"
+                          className={`pdc-color-card${active ? " active" : ""}`}
+                          onClick={() => setSelectedColorIndex(idx)}
+                          title={col?.name}
+                        >
+                          {cImg && <img src={cImg} alt={col?.name || `Color ${idx + 1}`} />}
+                          <span style={{ fontSize: 12, fontWeight: 700, color: "#0f172a" }}>
+                            {col?.name || `Option ${idx + 1}`}
+                          </span>
+                          {active && <FiCheck size={13} color="#4f46e5" />}
                         </button>
                       );
                     })}
                   </div>
-                  {tabError && Object.keys(selectedProductOption).length === 0 && (
-                    <p style={{ fontSize: "12px", color: "#ef4444", marginTop: "8px", display: "flex", alignItems: "center", gap: "4px", animation: "pdc-fadeIn 0.2s ease" }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                      Please select {option.name.toLowerCase()}
-                    </p>
+                </div>
+              )}
+
+              {tabError && (
+                <p className="pdc-err-msg">
+                  <FiAlertCircle size={13} />
+                  Please select {missingOptionName || "required options"} before continuing.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className="pdc-divider" />
+
+        {/* ── 5. Quantity Stepper + Live Subtotal ── */}
+        {!isOutOfStock && (
+          <div className="pdc-qty-row">
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="pdc-label">Quantity</span>
+              <div className="pdc-qty-ctrl">
+                <button
+                  type="button"
+                  className="pdc-qty-btn"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  disabled={quantity <= 1}
+                  aria-label="Decrease quantity"
+                >
+                  <FiMinus size={14} />
+                </button>
+                <span className="pdc-qty-val">{quantity}</span>
+                <button
+                  type="button"
+                  className="pdc-qty-btn"
+                  onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                  disabled={quantity >= maxQty}
+                  aria-label="Increase quantity"
+                >
+                  <FiPlus size={14} />
+                </button>
+              </div>
+            </div>
+
+            {quantity > 1 && (
+              <span className="pdc-subtotal-pill">
+                Total: ₹{Math.round(activePrice * quantity).toLocaleString("en-IN")}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* ── 6. Primary CTAs ── */}
+        <div ref={ctaWrapRef} className="pdc-cta-row">
+          <button
+            type="button"
+            className={`pdc-btn-cart${isAdded ? " added" : ""}`}
+            onClick={handleAddToCart}
+            disabled={isLoading || isOutOfStock}
+          >
+            {isLoading ? (
+              <CircularProgress size={17} color="inherit" />
+            ) : isOutOfStock ? (
+              "Out of Stock"
+            ) : isAdded ? (
+              <>
+                <FaCheckDouble size={14} /> Go to Cart
+              </>
+            ) : (
+              <>
+                <MdOutlineShoppingCart size={18} /> Add to Cart
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="pdc-btn-buy"
+            onClick={handleBuyNow}
+            disabled={isBuyingNow || isOutOfStock}
+          >
+            {isBuyingNow ? (
+              <CircularProgress size={17} color="inherit" />
+            ) : (
+              <>
+                <FiZap size={16} /> Buy Now
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* ── 7. Wishlist & Compare ── */}
+        <div className="pdc-sec-row">
+          <button
+            type="button"
+            className={`pdc-btn-sec${isAddedInMyList ? " wish-on" : ""}`}
+            onClick={handleToggleWishlist}
+            disabled={isWishlistLoading}
+          >
+            {isWishlistLoading ? (
+              <CircularProgress size={14} color="inherit" />
+            ) : isAddedInMyList ? (
+              <>
+                <IoMdHeart className="pdc-heart-pop" size={17} /> Wishlisted
+              </>
+            ) : (
+              <>
+                <FaRegHeart size={14} /> Wishlist
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`pdc-btn-sec${isInCompare ? " cmp-on" : ""}`}
+            onClick={handleToggleCompare}
+          >
+            <IoGitCompareOutline size={16} />
+            {isInCompare ? `Compared (${compareList.length})` : `Compare${compareList.length ? ` (${compareList.length})` : ""}`}
+          </button>
+        </div>
+
+        {compareList.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            style={{
+              height: 34,
+              borderRadius: 5,
+              border: "1px solid #c7d2fe",
+              background: "#eef2ff",
+              color: "#3730a3",
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            View Side-by-Side Comparison ({compareList.length} products) →
+          </button>
+        )}
+
+        {/* ── 8. Delivery Estimate & Pincode Checker ── */}
+        <div className="pdc-delivery-card">
+          <div className="pdc-delivery-banner">
+            <FiClock size={16} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Free Delivery</strong> · Est. arrival{" "}
+              <strong>
+                {formatDateIST(2)} – {formatDateIST(4)}
+              </strong>
+            </span>
+          </div>
+
+          <div className="pdc-pin-row">
+            <div style={{ position: "relative", flex: 1 }}>
+              <FiMapPin
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: 10,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "#64748b",
+                  pointerEvents: "none",
+                }}
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                className="pdc-pin-input"
+                style={{ width: "100%", paddingLeft: 30 }}
+                value={pinCode}
+                onChange={(e) => setPinCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                onKeyDown={(e) => e.key === "Enter" && checkPinCode()}
+                placeholder="Enter 6-digit pincode"
+                aria-label="Enter delivery pincode"
+              />
+            </div>
+            <button
+              type="button"
+              className="pdc-pin-btn"
+              onClick={checkPinCode}
+              disabled={isCheckingPinCode}
+            >
+              {isCheckingPinCode ? <CircularProgress size={13} color="inherit" /> : "Check"}
+            </button>
+          </div>
+
+          {deliveryState.message && (
+            <p className={`pdc-pin-msg ${deliveryState.type}`}>
+              {deliveryState.type === "ok" ? (
+                <FiCheck size={14} style={{ marginTop: 2, flexShrink: 0 }} />
+              ) : (
+                <FiAlertCircle size={14} style={{ marginTop: 2, flexShrink: 0 }} />
+              )}
+              <span>{deliveryState.message}</span>
+            </p>
+          )}
+        </div>
+
+        {/* ── 9. Colorful 4-Card Trust Grid ── */}
+        <div className="pdc-trust-grid">
+          {[
+            { icon: FiTruck, title: "Free Delivery", sub: "Fast dispatch", bg: "#eff6ff", color: "#2563eb" },
+            { icon: FiRefreshCw, title: "7-Day Return", sub: "Easy exchange", bg: "#fdf2f8", color: "#db2777" },
+            { icon: FiShield, title: "Secure Pay", sub: "100% protected", bg: "#ecfdf5", color: "#059669" },
+            { icon: FiAward, title: "Verified", sub: "Quality checked", bg: "#fffbeb", color: "#d97706" },
+          ].map(({ icon: Icon, title, sub, bg, color }) => (
+            <div key={title} className="pdc-trust-item">
+              <span className="pdc-trust-ico" style={{ background: bg, color }}>
+                <Icon size={16} />
+              </span>
+              <span className="pdc-trust-ttl">{title}</span>
+              <span className="pdc-trust-sub">{sub}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* ── 10. Quick Share Row ── */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <IoShareSocialOutline size={14} color="#64748b" />
+            <span className="pdc-label">Share Product</span>
+          </div>
+          <div className="pdc-share-row">
+            {[
+              { key: "whatsapp", label: "WhatsApp", bg: "#ecfdf5", bd: "#a7f3d0", color: "#047857", Icon: FaWhatsapp },
+              { key: "telegram", label: "Telegram", bg: "#f0f9ff", bd: "#bae6fd", color: "#0369a1", Icon: FaTelegramPlane },
+              { key: "facebook", label: "Facebook", bg: "#eff6ff", bd: "#bfdbfe", color: "#1d4ed8", Icon: FaFacebookF },
+              { key: "x", label: "X", bg: "#f1f5f9", bd: "#cbd5e1", color: "#0f172a", Icon: BsTwitterX },
+            ].map(({ key, label, bg, bd, color, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                className="pdc-share-btn"
+                style={{ background: bg, borderColor: bd, color }}
+                onClick={() => handleShareProduct(key)}
+              >
+                <Icon size={12} /> {label}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              className="pdc-share-btn"
+              style={{
+                background: copiedLink ? "#eef2ff" : "#ffffff",
+                borderColor: copiedLink ? "#818cf8" : "#cbd5e1",
+                color: copiedLink ? "#4338ca" : "#334155",
+              }}
+              onClick={handleCopyLink}
+            >
+              {copiedLink ? <FiCheck size={12} /> : <FiCopy size={12} />}
+              {copiedLink ? "Copied!" : "Copy Link"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Mobile Sticky Bottom Buy Bar (coordinated with MobileNav) ── */}
+      {showMobileStickyBar && item && (
+        <div
+          className={`pdc-sticky-bar lg:!hidden${ctaVisible ? " hidden-bar" : ""}${mobileNavVisible ? "" : " at-bottom"}`}
+          style={{ bottom: mobileNavVisible ? 58 : 0 }}
+        >
+          <div className="pdc-sticky-price">
+            <span className="pdc-sticky-now">₹{Number(activePrice || 0).toLocaleString("en-IN")}</span>
+            {activeDiscount > 0 && <span className="pdc-sticky-off">{activeDiscount}% OFF</span>}
+          </div>
+          <div className="pdc-sticky-actions">
+            <button
+              type="button"
+              className={`pdc-btn-cart${isAdded ? " added" : ""}`}
+              onClick={handleAddToCart}
+              disabled={isLoading || isOutOfStock}
+            >
+              {isLoading ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : isOutOfStock ? (
+                "Sold Out"
+              ) : isAdded ? (
+                "Go to Cart"
+              ) : (
+                "Add to Cart"
+              )}
+            </button>
+            <button
+              type="button"
+              className="pdc-btn-buy"
+              onClick={handleBuyNow}
+              disabled={isBuyingNow || isOutOfStock}
+            >
+              {isBuyingNow ? <CircularProgress size={14} color="inherit" /> : "Buy Now"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Side-by-Side Compare Dialog ── */}
+      <Dialog
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{ style: { borderRadius: 6, overflow: "hidden" } }}
+      >
+        <div
+          style={{
+            background: "linear-gradient(135deg, #0f172a, #312e81)",
+            color: "#fff",
+            padding: "14px 18px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 15 }}>
+            <IoGitCompareOutline size={18} /> Compare Products ({compareList.length}/{MAX_COMPARE})
+          </div>
+          <button
+            type="button"
+            onClick={() => setCompareOpen(false)}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 5,
+              border: "1px solid rgba(255,255,255,0.22)",
+              background: "rgba(255,255,255,0.1)",
+              color: "#fff",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+            }}
+            aria-label="Close comparison"
+          >
+            <FiX size={16} />
+          </button>
+        </div>
+        <DialogContent style={{ padding: 16, overflowX: "auto" }}>
+          {compareList.length === 0 ? (
+            <p style={{ textAlign: "center", color: "#64748b", padding: "24px 0" }}>
+              No products saved for comparison yet.
+            </p>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${compareList.length}, minmax(180px, 1fr))`,
+                gap: 12,
+              }}
+            >
+              {compareList.map((p) => (
+                <div
+                  key={p._id}
+                  style={{
+                    border: "1px solid #e2e8f0",
+                    borderRadius: 6,
+                    padding: 12,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    background: "#ffffff",
+                    position: "relative",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => removeCompareItem(p._id)}
+                    aria-label="Remove from compare"
+                    style={{
+                      position: "absolute",
+                      top: 8,
+                      right: 8,
+                      width: 24,
+                      height: 24,
+                      borderRadius: 4,
+                      border: "none",
+                      background: "#fee2e2",
+                      color: "#dc2626",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <FiX size={12} />
+                  </button>
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    style={{ width: "100%", height: 120, objectFit: "contain", borderRadius: 5, background: "#f8fafc" }}
+                  />
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#4f46e5" }}>{p.brand || "ZeeDaddy"}</div>
+                  <Link
+                    to={`/product/${p._id}`}
+                    onClick={() => setCompareOpen(false)}
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 800,
+                      color: "#0f172a",
+                      textDecoration: "none",
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                      minHeight: 36,
+                    }}
+                  >
+                    {p.name}
+                  </Link>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <strong style={{ fontSize: 16 }}>₹{Number(p.price || 0).toLocaleString("en-IN")}</strong>
+                    {p.discount > 0 && (
+                      <span style={{ fontSize: 11, fontWeight: 800, color: "#059669" }}>{p.discount}% OFF</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 4, color: "#b45309", fontWeight: 700 }}>
+                    <FaStar size={11} color="#f59e0b" /> {Number(p.rating || 0).toFixed(1)} ({p.numReviews || 0})
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: Number(p.countInStock) > 0 ? "#047857" : "#b91c1c",
+                    }}
+                  >
+                    {Number(p.countInStock) > 0 ? "In Stock" : "Out of Stock"}
+                  </div>
+                  {Array.isArray(p.specs) && p.specs.length > 0 && (
+                    <div style={{ borderTop: "1px solid #f1f5f9", paddingTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                      {p.specs.map((s, i) => (
+                        <div key={i} style={{ fontSize: 11, color: "#475569" }}>
+                          <strong>{s.key}:</strong> {s.value}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               ))}
             </div>
           )}
-
-          {/* AGE */}
-          {/* {props?.item?.productAge?.length !== 0 && (
-            <div>
-              <span style={S.label}>Age Group</span>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {props?.item?.productAge?.map((item, index) => (
-                  <button key={index} className="pdc-vbtn" style={S.variantBtn(productActionIndex === index, tabError)}
-                    onClick={() => handleClickActiveTab(index, item)} disabled={isVariantLoading}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )} */}
-
-          {/* STYLES */}
-          {/* {props?.item?.styleOptions?.length !== 0 && (
-            <div>
-              <span style={S.label}>Style</span>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {props?.item?.styleOptions?.map((styleItem, index) => (
-                  <button key={index} className="pdc-vbtn" style={S.variantBtn(selectedStyleIndex === index, false)}
-                    onClick={() => setSelectedStyleIndex(index)}>
-                    {styleItem?.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )} */}
-
-          {/* COLOR / PRODUCT OPTIONS */}
-          {props?.item?.colorOptions?.length !== 0 && (
-            <div>
-              <span style={S.label}>Product Options</span>
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                {props?.item?.colorOptions?.map((colorItem, index) => {
-                  const optionImage = colorItem?.images?.[0] || props?.item?.images?.[0];
-                  const isActive = selectedColorIndex === index;
-                  return (
-                    <button
-                      key={index} type="button" title={colorItem?.name}
-                      className={`pdc-color-card${isActive ? " active-color" : ""}`}
-                      onClick={() => handleColorSelect(index)}
-                      style={{
-                        display: "flex", alignItems: "center", gap: "8px",
-                        padding: "6px 12px 6px 6px", borderRadius: "12px", cursor: "pointer",
-                        border: isActive ? "2px solid #111" : "1.5px solid rgba(0,0,0,0.11)",
-                        background: isActive ? "#fafafa" : "#fff",
-                        outline: "none",
-                        boxShadow: isActive ? "0 4px 16px rgba(0,0,0,0.13)" : "none",
-                      }}
-                    >
-                      <img src={optionImage} alt={colorItem?.name} style={{
-                        width: "38px", height: "38px", borderRadius: "8px",
-                        objectFit: "cover", flexShrink: 0,
-                        transition: "transform 0.22s ease",
-                        transform: isActive ? "scale(1.05)" : "scale(1)",
-                      }} />
-                      {/* <span style={{ fontSize: "13px", fontWeight: 600, color: "#111" }}>{colorItem?.name}</span> */}
-                      {isActive && (
-                        <span style={{ marginLeft: "2px", color: "#111", animation: "pdc-popIn 0.3s ease" }}>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Variant loading indicator */}
-          {isVariantLoading && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "rgba(0,0,0,0.45)", animation: "pdc-fadeIn 0.2s ease" }}>
-              <CircularProgress size={13} /> Updating option…
-            </div>
-          )}
-        </div>
-
-        <div className="pdc-section mt-4" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          {/* Qty */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ ...S.label, margin: 0 }}>Qty</span>
-            <div className="qtyBoxWrapper w-[80px]">
-              <QtyBox handleSelecteQty={handleSelecteQty} />
-            </div>
-          </div>
-
-          {/* Cart + Buy Now */}
-          <div style={{ display: "flex", gap: "10px" }}>
-            <button
-              className="pdc-btn-cart"
-              onClick={() => addToCart(props?.item, context?.userData?._id, quantity)}
-              disabled={isLoading}
-              style={{
-                flex: 1, height: "52px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-                background: isAdded ? "#111" : "#fff", color: isAdded ? "#fff" : "#111",
-                border: "1.5px solid #111", borderRadius: "12px",
-                fontSize: "14px", fontWeight: 700, letterSpacing: "0.02em",
-                cursor: isLoading ? "not-allowed" : "pointer", opacity: isLoading ? 0.7 : 1,
-                outline: "none", fontFamily: "inherit",
-              }}
-            >
-              {isLoading ? <CircularProgress size={18} color="inherit" /> : (
-                <>
-                  {isAdded ? <FaCheckDouble style={{ fontSize: "14px" }} /> : <MdOutlineShoppingCart style={{ fontSize: "18px" }} />}
-                  {isAdded ? "Added to Cart" : "Add to Cart"}
-                </>
-              )}
-            </button>
-
-            <button
-              className="pdc-btn-buy"
-              onClick={handleBuyNow} disabled={isBuyingNow}
-              style={{
-                flex: 1, height: "52px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-                background: "linear-gradient(135deg,#ff6b00,#ff9200)", color: "#fff",
-                border: "none", borderRadius: "12px",
-                fontSize: "14px", fontWeight: 700, letterSpacing: "0.02em",
-                cursor: isBuyingNow ? "not-allowed" : "pointer", opacity: isBuyingNow ? 0.75 : 1,
-                boxShadow: "0 4px 18px rgba(255,107,0,0.32)", outline: "none", fontFamily: "inherit",
-              }}
-            >
-              {isBuyingNow ? <CircularProgress size={18} color="inherit" /> : (
-                <><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg>Buy Now</>
-              )}
-            </button>
-          </div>
-
-          {/* ── 9. SHARE ── */}
-          <div className="pdc-section" style={{ marginBottom: "4px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-              <IoShareSocialOutline style={{ fontSize: "15px", color: "rgba(0,0,0,0.38)" }} />
-              <span style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(0,0,0,0.38)" }}>Share this product</span>
-            </div>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {[
-                { key: "whatsapp", label: "WhatsApp", bg: "#edfff2", border: "#bbf7d0", color: "#16a34a", Icon: FaWhatsapp },
-                { key: "facebook", label: "Facebook", bg: "#eff6ff", border: "#bfdbfe", color: "#1d4ed8", Icon: FaFacebookF },
-                { key: "instagram", label: "Instagram", bg: "#fff0f7", border: "#fecdd3", color: "#e1306c", Icon: RiInstagramFill },
-                { key: "telegram", label: "Telegram", bg: "#f0f9ff", border: "#bae6fd", color: "#0369a1", Icon: FaTelegramPlane },
-                { key: "x", label: "X", bg: "#f9fafb", border: "#e5e7eb", color: "#111", Icon: BsTwitterX },
-              ].map(({ key, label, bg, border, color, Icon }) => (
-                <button
-                  key={key} type="button" className="pdc-share-btn" onClick={() => handleShareProduct(key)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: "6px", padding: "7px 13px",
-                    background: bg, border: `1px solid ${border}`, borderRadius: "8px",
-                    fontSize: "12px", fontWeight: 700, color, cursor: "pointer", outline: "none",
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.boxShadow = `0 4px 12px ${border}`}
-                  onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}
-                >
-                  <Icon style={{ fontSize: "13px" }} /> {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-
-        </div>
-
-        <div className="pdc-section" style={S.divider} />
-
-        {/* ── 5. DELIVERY INFO ── */}
-        <div className="pdc-section pdc-delivery-card" style={{
-          background: "#f0fdf4", border: "1px solid #bbf7d0",
-          borderRadius: "12px", padding: "14px 16px", marginBottom: "12px",
-          display: "flex", flexDirection: "column", gap: "8px",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "17px" }}>🚚</span>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: "#15803d" }}>Free Delivery · 2–3 Business Days</span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", color: "rgba(0,0,0,0.5)", flexWrap: "wrap" }}>
-            <FaRegClock style={{ fontSize: "11px", flexShrink: 0 }} />
-            <span>Order today, get it between</span>
-            <strong style={{ color: "#111" }}>
-              {new Date(Date.now() + 2 * 86400000).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", timeZone: "Asia/Kolkata" })}
-            </strong>
-            <span>–</span>
-            <strong style={{ color: "#111" }}>
-              {new Date(Date.now() + 4 * 86400000).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", timeZone: "Asia/Kolkata" })}
-            </strong>
-          </div>
-        </div>
-
-        {/* ── 6. PINCODE CHECK ── */}
-        <div className="pdc-section" style={{
-          border: "1px solid rgba(0,0,0,0.08)", borderRadius: "12px",
-          padding: "16px", marginBottom: "14px", background: "#fff",
-        }}>
-          <p style={{ fontSize: "13px", fontWeight: 700, color: "#111", marginBottom: "10px", display: "flex", alignItems: "center", gap: "6px" }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" /></svg>
-            Check Delivery Availability
-          </p>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <input
-              type="text" value={pinCode} className="pdc-pin-input"
-              onChange={e => setPinCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="Enter 6-digit pincode"
-              style={{
-                flex: 1, height: "42px", padding: "0 14px", fontSize: "13px",
-                border: "1.5px solid rgba(0,0,0,0.11)", borderRadius: "8px",
-                background: "#fafafa", color: "#111", fontFamily: "inherit",
-              }}
-            />
-            <button
-              onClick={checkPinCode} disabled={isCheckingPinCode}
-              style={{
-                height: "42px", padding: "0 18px", background: "#111", color: "#fff",
-                border: "none", borderRadius: "8px", fontSize: "13px", fontWeight: 600,
-                cursor: isCheckingPinCode ? "not-allowed" : "pointer",
-                opacity: isCheckingPinCode ? 0.7 : 1,
-                display: "flex", alignItems: "center", gap: "6px", fontFamily: "inherit",
-                transition: "opacity 0.2s, transform 0.2s",
-              }}
-              onMouseEnter={e => { if (!isCheckingPinCode) e.currentTarget.style.transform = "translateY(-1px)"; }}
-              onMouseLeave={e => e.currentTarget.style.transform = ""}
-            >
-              {isCheckingPinCode ? <CircularProgress size={13} color="inherit" /> : "Check"}
-            </button>
-          </div>
-          {deliveryMessage && (
-            <p style={{ fontSize: "12px", marginTop: "8px", color: "#16a34a", fontWeight: 600, display: "flex", alignItems: "center", gap: "5px", animation: "pdc-fadeUp 0.25s ease" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-              {deliveryMessage}
-            </p>
-          )}
-        </div>
-
-        {/* ── 7. TRUST BADGES ── */}
-        <div className="pdc-section" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "8px", marginBottom: "16px" }}>
-          {[
-            { icon: "🔄", title: "7-Day Exchange", sub: "Easy returns" },
-            { icon: "🔒", title: "Secure Payment", sub: "100% protected" },
-            { icon: "✅", title: "Expert Verified", sub: "Quality assured" },
-          ].map(({ icon, title, sub }, i) => (
-            <div key={title} className="pdc-trust-badge" style={{
-              display: "flex", flexDirection: "column", alignItems: "center",
-              textAlign: "center", padding: "13px 8px",
-              border: "1px solid rgba(0,0,0,0.07)", borderRadius: "12px",
-              background: "#fafafa", gap: "4px",
-              animationDelay: `${0.1 + i * 0.06}s`,
-            }}>
-              <span style={{ fontSize: "22px" }}>{icon}</span>
-              <span style={{ fontSize: "11px", fontWeight: 700, color: "#111", lineHeight: 1.2 }}>{title}</span>
-              <span style={{ fontSize: "10px", color: "rgba(0,0,0,0.38)" }}>{sub}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="pdc-section" style={S.divider} />
-
-        {/* ── 8. QTY + BUTTONS ── */}
-        <div className="pdc-section" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          {/* Qty */}
-          {/* <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <span style={{ ...S.label, margin: 0 }}>Qty</span>
-            <div className="qtyBoxWrapper w-[80px]">
-              <QtyBox handleSelecteQty={handleSelecteQty} />
-            </div>
-          </div> */}
-
-
-
-          {/* Wishlist + Compare */}
-          <div style={{ display: "flex", gap: "10px" }}>
-            <button
-              className="pdc-btn-wish"
-              onClick={() => handleAddToMyList(props?.item)}
-              disabled={isWishlistLoading}
-              style={{
-                flex: 1, height: "46px", display: "flex", alignItems: "center", justifyContent: "center", gap: "7px",
-                background: isAddedInMyList ? "#fff0f3" : "#fafafa",
-                color: isAddedInMyList ? "#e11d48" : "rgba(0,0,0,0.6)",
-                border: isAddedInMyList ? "1.5px solid #fecdd3" : "1.5px solid rgba(0,0,0,0.1)",
-                borderRadius: "12px", fontSize: "13px", fontWeight: 600,
-                cursor: isWishlistLoading ? "not-allowed" : "pointer",
-                opacity: isWishlistLoading ? 0.8 : 1,
-                outline: "none", fontFamily: "inherit",
-              }}
-            >
-              {isWishlistLoading ? (
-                <><div className="pdc-wish-spinner" /> Adding…</>
-              ) : (
-                <>
-                  {isAddedInMyList
-                    ? <IoMdHeart className="pdc-heart-anim" style={{ fontSize: "16px" }} />
-                    : <FaRegHeart style={{ fontSize: "14px" }} />}
-                  {isAddedInMyList ? "Wishlisted" : "Wishlist"}
-                </>
-              )}
-            </button>
-
-            <button
-              className="pdc-btn-compare"
-              style={{
-                flex: 1, height: "46px", display: "flex", alignItems: "center", justifyContent: "center", gap: "7px",
-                background: "#fafafa", color: "rgba(0,0,0,0.6)",
-                border: "1.5px solid rgba(0,0,0,0.1)", borderRadius: "12px",
-                fontSize: "13px", fontWeight: 600,
-                cursor: "pointer", outline: "none", fontFamily: "inherit",
-              }}
-            >
-              <IoGitCompareOutline style={{ fontSize: "16px" }} /> Compare
-            </button>
-          </div>
-        </div>
-
-        <div className="pdc-section" style={S.divider} />
-
-
-
-      </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

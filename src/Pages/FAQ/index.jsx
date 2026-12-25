@@ -1,625 +1,300 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  IoSearch,
+  IoClose,
+  IoChevronDown,
+  IoHelpCircleOutline,
+  IoThumbsUpOutline,
+  IoThumbsDownOutline,
+  IoHeadsetOutline,
+  IoSparkles,
+} from "react-icons/io5";
+import { fetchCommerceSettings } from "../../store/contentSlice";
 
-const faqData = [
-  {
-    category: "General",
-    icon: "fa-info-circle",
-    questions: [
-      {
-        q: "What is Zeedaddy?",
-        a: "Zeedaddy is a comprehensive e-commerce platform that connects buyers with quality sellers across India. We offer a wide range of products including fashion, electronics, home essentials, groceries, and more at competitive prices with fast delivery.",
-      },
-      {
-        q: "How do I create an account?",
-        a: "Creating an account is simple! Click on the 'Login' button, enter your email address, and we'll send you an OTP. Verify the OTP, enter your name, and you're all set. You can also sign up using your social media accounts.",
-      },
-      {
-        q: "Is my personal information safe?",
-        a: "Absolutely! We use industry-leading encryption and security measures to protect your personal information. Your data is never shared with third parties without your consent, and all transactions are processed through secure payment gateways.",
-      },
-      {
-        q: "Which areas do you deliver to?",
-        a: "We currently deliver to over 50 cities across India. Enter your pincode during checkout to check if delivery is available in your area. We're constantly expanding our delivery network to reach more customers.",
-      },
-    ],
-  },
-  {
-    category: "Orders & Shipping",
-    icon: "fa-truck",
-    questions: [
-      {
-        q: "How do I track my order?",
-        a: "Once your order is shipped, you'll receive a tracking number via email and SMS. You can also track your order in real-time by visiting the 'My Orders' section in your account. Click on the specific order to see its current status and estimated delivery date.",
-      },
-      {
-        q: "What are the delivery charges?",
-        a: "Delivery charges vary based on your location and order value. Orders above ₹499 qualify for free delivery. For orders below this amount, standard delivery charges of ₹40–₹80 apply depending on your pincode.",
-      },
-      {
-        q: "How long does delivery take?",
-        a: "Standard delivery typically takes 3–7 business days depending on your location. Express delivery (available in select cities) takes 1–2 business days. You'll receive an estimated delivery date at checkout.",
-      },
-      {
-        q: "Can I change my delivery address after placing an order?",
-        a: "You can change your delivery address within 2 hours of placing the order, provided it hasn't been shipped yet. Contact our customer support team immediately or update it through the 'My Orders' section.",
-      },
-      {
-        q: "What if I'm not available during delivery?",
-        a: "Our delivery partner will attempt delivery up to 3 times. If you're unavailable, you can reschedule delivery through the tracking link sent to you, or arrange for someone else to receive the package on your behalf.",
-      },
-    ],
-  },
-  {
-    category: "Payments",
-    icon: "fa-credit-card",
-    questions: [
-      {
-        q: "What payment methods do you accept?",
-        a: "We accept multiple payment methods including Credit/Debit Cards, Net Banking, UPI, Digital Wallets (Paytm, PhonePe, Google Pay), and Cash on Delivery (COD) for eligible orders.",
-      },
-      {
-        q: "Is it safe to use my credit/debit card?",
-        a: "Yes, it's completely safe. All card transactions are processed through PCI-DSS compliant payment gateways with 256-bit SSL encryption. We never store your complete card details on our servers.",
-      },
-      {
-        q: "When will I receive my refund?",
-        a: "Refunds are processed within 5–7 business days after we receive your returned item. The amount will be credited to your original payment method. For COD orders, refunds are processed via bank transfer or store credit.",
-      },
-      {
-        q: "Do you offer Cash on Delivery (COD)?",
-        a: "Yes, COD is available for most products and locations. However, some high-value items may not be eligible for COD. You'll see the COD option at checkout if it's available for your order.",
-      },
-      {
-        q: "Are there any hidden charges?",
-        a: "No, we believe in complete transparency. The total amount shown at checkout is the final amount you'll pay, including all applicable taxes and delivery charges. There are no hidden fees.",
-      },
-    ],
-  },
-  {
-    category: "Returns & Refunds",
-    icon: "fa-undo-alt",
-    questions: [
-      {
-        q: "What is your return policy?",
-        a: "We offer a hassle-free 7-day return policy for most products. Items must be unused, in original packaging, with all tags intact. Some categories like electronics have specific return conditions mentioned on the product page.",
-      },
-      {
-        q: "How do I return a product?",
-        a: "Go to 'My Orders', select the item you want to return, click 'Return', choose the reason, and submit. Our team will arrange a free pickup from your address. Once we receive and verify the item, your refund will be processed.",
-      },
-      {
-        q: "What items cannot be returned?",
-        a: "Perishable goods (food, flowers), intimate wear, custom-made items, personal care products that have been opened, and digital products cannot be returned for hygiene and safety reasons.",
-      },
-      {
-        q: "Do I need to pay for return shipping?",
-        a: "No, return pickup is completely free for all eligible returns. Our delivery partner will collect the item from your doorstep at no extra cost.",
-      },
-      {
-        q: "Can I exchange a product instead of returning it?",
-        a: "Yes, exchanges are available for select categories like clothing and footwear. Choose the 'Exchange' option when initiating a return, and select your preferred size/color. The new item will be shipped once we receive the original product.",
-      },
-    ],
-  },
-  {
-    category: "Products",
-    icon: "fa-box-open",
-    questions: [
-      {
-        q: "How do I know if a product is genuine?",
-        a: "All products on Zeedaddy are sourced directly from authorized sellers and brands. We have strict quality checks and seller verification processes. Look for the 'Verified Seller' badge and check product reviews from other customers.",
-      },
-      {
-        q: "Can I see product reviews before buying?",
-        a: "Yes! Every product page displays genuine customer reviews and ratings. You can filter reviews by rating, see photos uploaded by customers, and read detailed feedback to make an informed decision.",
-      },
-      {
-        q: "What if I receive a damaged or defective product?",
-        a: "Please report it within 48 hours of delivery through 'My Orders'. Share photos of the damage, and we'll arrange an immediate replacement or full refund without requiring you to return the item first.",
-      },
-      {
-        q: "Do you offer warranty on products?",
-        a: "Yes, all electronics and appliances come with manufacturer warranty. Warranty details are mentioned on the product page. Keep your invoice safe as it's required for warranty claims.",
-      },
-      {
-        q: "How can I find the best deals?",
-        a: "Check our 'Offers' section for ongoing deals and discounts. Subscribe to our newsletter to receive exclusive offers. Follow us on social media for flash sales and special promotions. Download our mobile app for app-only deals.",
-      },
-    ],
-  },
-  {
-    category: "Account & Security",
-    icon: "fa-user-shield",
-    questions: [
-      {
-        q: "I forgot my password. What should I do?",
-        a: "Click on 'Forgot Password' on the login page, enter your registered email, and we'll send you a password reset link. You can also use the OTP login option for quick access without a password.",
-      },
-      {
-        q: "How do I update my profile information?",
-        a: "Go to 'My Account', click on 'Profile', and update your name, email, phone number, or other details. Don't forget to save changes. For email or phone number updates, we'll send a verification code.",
-      },
-      {
-        q: "Can I have multiple addresses saved?",
-        a: "Yes! You can save multiple delivery addresses in your account. Go to 'My Account' > 'Addresses' to add, edit, or delete addresses. You can also set a default address for faster checkout.",
-      },
-      {
-        q: "How do I delete my account?",
-        a: "Contact our customer support team with your account deletion request. For security reasons, we'll verify your identity before processing the deletion. Note that this action is irreversible.",
-      },
-      {
-        q: "What should I do if I suspect unauthorized access?",
-        a: "Immediately change your password and enable two-factor authentication. Check your order history for any unauthorized purchases. Contact our support team right away, and we'll help secure your account.",
-      },
-    ],
-  },
-];
+const VOTE_KEY = "zd_faq_votes";
 
-/* ── FAQ Item ── */
-const FAQItem = ({ item, isOpen, onToggle }) => (
-  <div style={styles.faqItem(isOpen)}>
-    <button style={styles.faqBtn} onClick={onToggle} aria-expanded={isOpen}>
-      <span style={styles.faqQ}>{item.q}</span>
-      <i
-        className={`fas fa-chevron-${isOpen ? "up" : "down"}`}
-        style={styles.chevron(isOpen)}
-      />
-    </button>
-    {isOpen && (
-      <div style={styles.faqAns}>
-        <p style={styles.faqAnsText}>{item.a}</p>
-      </div>
-    )}
-  </div>
-);
-
-/* ── Main Component ── */
 const FAQ = () => {
-  const [activeId, setActiveId] = useState(null);
+  const dispatch = useDispatch();
+  const commerce = useSelector((state) => state.content?.commerceSettings || {});
+  const freeAbove = Number(commerce?.freeShippingAbove || 499);
+  const shipFee = Number(commerce?.shippingFee || 40);
+
+  const faqGroups = useMemo(
+    () => [
+      {
+        category: "General",
+        color: "#6366f1",
+        bg: "#eef2ff",
+        items: [
+          { q: "What is ZeeDaddy?", a: "ZeeDaddy connects buyers with verified sellers across India — combining marketplace shopping (fashion, electronics, home) with 15-minute hyperlocal Go Market delivery." },
+          { q: "How do I create an account?", a: "Click Login / Register, enter your mobile number or email, verify the 6-digit OTP, and start shopping immediately." },
+          { q: "Is my personal data safe?", a: "Yes! All traffic uses 256-bit SSL encryption and tokenized authentication. We never sell personal data to third parties." },
+        ],
+      },
+      {
+        category: "Orders & Shipping",
+        color: "#0ea5e9",
+        bg: "#f0f9ff",
+        items: [
+          { q: "What are the delivery charges?", a: freeAbove > 0 ? `Orders above ₹${freeAbove} qualify for FREE delivery! Below that, standard shipping is approximately ₹${shipFee} depending on your order and zone.` : "Delivery charges are calculated transparently at checkout and may be FREE for eligible orders." },
+          { q: "How do I track my order?", a: "Go to My Orders in your account menu to see live status steps — Order Placed, Packing, Shipped, and Delivered." },
+          { q: "How fast is Go Market delivery?", a: "Go Market orders from nearby partner shops and restaurants arrive in approximately 15–30 minutes depending on distance." },
+        ],
+      },
+      {
+        category: "Payments & Coupons",
+        color: "#ec4899",
+        bg: "#fdf2f8",
+        items: [
+          { q: "Which payment methods are supported?", a: "We support UPI, Credit/Debit Cards, NetBanking (Razorpay), Cash on Delivery (COD), and PayPal where available." },
+          { q: "How do I apply a coupon code?", a: "Visit the Offers page to copy active codes or click Apply straight inside your Cart or Checkout summary." },
+          { q: "What if money is deducted on a failed order?", a: "Failed online payments are automatically refunded to your original payment method within 3–5 business days." },
+        ],
+      },
+      {
+        category: "Returns & Refunds",
+        color: "#10b981",
+        bg: "#ecfdf5",
+        items: [
+          { q: "What is your return policy?", a: "Most non-perishable items come with a 7-day hassle-free return window if unused and in original packaging with tags." },
+          { q: "How do I request a return?", a: "Open My Orders, select your delivered order, and submit a return request. Our team arranges pickup and refund." },
+        ],
+      },
+      {
+        category: "Selling on ZeeDaddy",
+        color: "#f97316",
+        bg: "#fff7ed",
+        items: [
+          { q: "How much does it cost to become a seller?", a: "₹0 setup fee! Register on the Become a Seller page, verify your email OTP, list products, and start selling." },
+          { q: "How do sellers get paid?", a: "Earnings settle directly to your verified bank account through the seller wallet payout system." },
+        ],
+      },
+    ],
+    [freeAbove, shipFee],
+  );
+
+  const [activeCat, setActiveCat] = useState("All");
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState("All");
+  const [openKey, setOpenKey] = useState("0-0");
+  const [expandAll, setExpandAll] = useState(false);
+  const [votes, setVotes] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(VOTE_KEY) || "{}");
+    } catch {
+      return {};
+    }
+  });
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, []);
+    dispatch(fetchCommerceSettings({}));
+  }, [dispatch]);
 
-  const toggle = (id) => setActiveId((prev) => (prev === id ? null : id));
+  const handleVote = (q, val) => {
+    setVotes((prev) => {
+      const next = { ...prev, [q]: val };
+      try {
+        localStorage.setItem(VOTE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
-  /* Filter by tab then by search */
-  const filtered = faqData
-    .filter((cat) => activeTab === "All" || cat.category === activeTab)
-    .map((cat) => ({
-      ...cat,
-      questions: cat.questions.filter(
-        (q) =>
-          !search ||
-          q.q.toLowerCase().includes(search.toLowerCase()) ||
-          q.a.toLowerCase().includes(search.toLowerCase())
-      ),
-    }))
-    .filter((cat) => cat.questions.length > 0);
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return faqGroups
+      .filter((g) => activeCat === "All" || g.category === activeCat)
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (item) =>
+            !q ||
+            item.q.toLowerCase().includes(q) ||
+            item.a.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [faqGroups, activeCat, search]);
+
+  const totalCount = filteredGroups.reduce((s, g) => s + g.items.length, 0);
 
   return (
-    <>
-      <style>{cssString}</style>
-      <section style={styles.section}>
-        <div style={styles.container}>
-          {/* Breadcrumb */}
-          <nav style={styles.breadcrumb}>
-            <Link to="/" style={styles.bcLink}>Home</Link>
-            <i className="fas fa-chevron-right" style={styles.bcSep} />
-            <span style={styles.bcCurrent}>FAQ</span>
-          </nav>
-
-          {/* Hero */}
-          <div style={styles.hero}>
-            <div style={styles.heroIconWrap}>
-              <i className="fas fa-question-circle" style={styles.heroIcon} />
-            </div>
-            <h1 style={styles.heroTitle}>Frequently Asked Questions</h1>
-            <p style={styles.heroSub}>
-              Find answers to common questions about Zeedaddy. Can't find what
-              you're looking for?{" "}
-              <Link to="/contact" style={styles.heroLink}>
-                Contact our support team.
-              </Link>
-            </p>
-
-            {/* Search */}
-            <div style={styles.searchWrap}>
-              <i className="fas fa-search" style={styles.searchIcon} />
+    <section className="zfq-page">
+      <style>{FAQ_STYLES}</style>
+      <div className="zfq-container">
+        <div className="zfq-hero">
+          <div className="zfq-rainbow" />
+          <div className="zfq-hero-body">
+            <span className="zfq-eyebrow"><IoSparkles size={12} /> Help Center</span>
+            <h1>Frequently Asked Questions</h1>
+            <p>Instant answers for orders, delivery fees, payments, returns & selling.</p>
+            <div className="zfq-sw">
+              <IoSearch className="zfq-si" />
               <input
                 type="text"
-                placeholder="Search for answers..."
                 value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setActiveId(null);
-                }}
-                style={styles.searchInput}
-                className="faq-search-input"
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search any question (e.g. refund, COD, shipping, OTP)..."
               />
               {search && (
-                <button
-                  style={styles.clearBtn}
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                >
-                  <i className="fas fa-times" />
+                <button type="button" onClick={() => setSearch("")} aria-label="Clear">
+                  <IoClose size={14} />
                 </button>
               )}
             </div>
           </div>
+        </div>
 
-          {/* Category Tabs */}
-          <div style={styles.tabs}>
-            {["All", ...faqData.map((c) => c.category)].map((tab) => (
+        <div className="zfq-toolbar">
+          <div className="zfq-cats">
+            <button
+              type="button"
+              className={`zfq-cat ${activeCat === "All" ? "active" : ""}`}
+              onClick={() => setActiveCat("All")}
+            >
+              All ({faqGroups.reduce((s, g) => s + g.items.length, 0)})
+            </button>
+            {faqGroups.map((g) => (
               <button
-                key={tab}
-                style={styles.tabBtn(activeTab === tab)}
-                className={`faq-tab ${activeTab === tab ? "faq-tab-active" : ""}`}
-                onClick={() => {
-                  setActiveTab(tab);
-                  setActiveId(null);
-                }}
+                key={g.category}
+                type="button"
+                className={`zfq-cat ${activeCat === g.category ? "active" : ""}`}
+                onClick={() => setActiveCat(g.category)}
               >
-                {tab}
+                {g.category} ({g.items.length})
               </button>
             ))}
           </div>
-
-          {/* FAQ Sections */}
-          {filtered.length > 0 ? (
-            filtered.map((cat) => (
-              <div key={cat.category} style={styles.section2}>
-                <div style={styles.catHeader}>
-                  <div style={styles.catIconWrap}>
-                    <i className={`fas ${cat.icon}`} style={styles.catIcon} />
-                  </div>
-                  <h2 style={styles.catTitle}>{cat.category}</h2>
-                  <span style={styles.catCount}>{cat.questions.length} questions</span>
-                </div>
-
-                <div style={styles.faqList}>
-                  {cat.questions.map((item, i) => {
-                    const id = `${cat.category}-${i}`;
-                    return (
-                      <FAQItem
-                        key={id}
-                        item={item}
-                        isOpen={activeId === id}
-                        onToggle={() => toggle(id)}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            ))
-          ) : (
-            <div style={styles.noResults}>
-              <i className="fas fa-search" style={styles.noResultsIcon} />
-              <h3 style={styles.noResultsTitle}>No results found</h3>
-              <p style={styles.noResultsSub}>
-                Try different keywords or browse through the categories above.
-              </p>
-              <button
-                style={styles.clearSearchBtn}
-                onClick={() => setSearch("")}
-              >
-                Clear Search
-              </button>
-            </div>
-          )}
-
-          {/* CTA */}
-          <div style={styles.cta}>
-            <div style={styles.ctaIconWrap}>
-              <i className="fas fa-headset" style={styles.ctaIcon} />
-            </div>
-            <div style={styles.ctaText}>
-              <h3 style={styles.ctaTitle}>Still have questions?</h3>
-              <p style={styles.ctaSub}>Our support team is here to help you 24/7</p>
-            </div>
-            <Link to="/contact" style={styles.ctaBtn} className="faq-cta-btn">
-              Contact Support <i className="fas fa-arrow-right" style={{ marginLeft: 8 }} />
-            </Link>
-          </div>
+          <button
+            type="button"
+            className="zfq-expand-btn"
+            onClick={() => setExpandAll((v) => !v)}
+          >
+            {expandAll ? "Collapse All" : "Expand All"}
+          </button>
         </div>
-      </section>
-    </>
+
+        {totalCount === 0 ? (
+          <div className="zfq-empty">
+            <IoHelpCircleOutline size={36} />
+            <h3>No matching questions found</h3>
+            <p>Try a shorter keyword or chat with our support team.</p>
+            <button type="button" onClick={() => { setSearch(""); setActiveCat("All"); }}>
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="zfq-groups">
+            {filteredGroups.map((group, gIdx) => (
+              <div key={group.category} className="zfq-group">
+                <div className="zfq-g-head" style={{ "--gc": group.color, "--gb": group.bg }}>
+                  <span className="zfq-g-badge">{group.category}</span>
+                  <span>{group.items.length} question{group.items.length === 1 ? "" : "s"}</span>
+                </div>
+                {group.items.map((item, iIdx) => {
+                  const key = `${gIdx}-${iIdx}`;
+                  const isOpen = expandAll || openKey === key;
+                  const vote = votes[item.q];
+                  return (
+                    <div key={item.q} className={`zfq-item ${isOpen ? "is-open" : ""}`} style={{ "--gc": group.color }}>
+                      <button
+                        type="button"
+                        className="zfq-q"
+                        onClick={() => setOpenKey(openKey === key ? "" : key)}
+                      >
+                        <span>{item.q}</span>
+                        <IoChevronDown className="zfq-chev" size={18} />
+                      </button>
+                      {isOpen && (
+                        <div className="zfq-a">
+                          <p>{item.a}</p>
+                          <div className="zfq-vote-row">
+                            <span>Was this helpful?</span>
+                            <button
+                              type="button"
+                              className={vote === "yes" ? "yes" : ""}
+                              onClick={() => handleVote(item.q, "yes")}
+                            >
+                              <IoThumbsUpOutline size={13} /> Yes
+                            </button>
+                            <button
+                              type="button"
+                              className={vote === "no" ? "no" : ""}
+                              onClick={() => handleVote(item.q, "no")}
+                            >
+                              <IoThumbsDownOutline size={13} /> No
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="zfq-cta-card">
+          <div>
+            <h3>Still have a question?</h3>
+            <p>Our friendly support team is ready to help via WhatsApp, Call, or Email.</p>
+          </div>
+          <Link to="/contact" className="zfq-cta-btn">
+            <IoHeadsetOutline size={17} /> Contact Support
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 };
 
-/* ── Inline Styles ── */
-const ORANGE = "#FF6B00";
-const ORANGE_LIGHT = "rgba(255,107,0,0.08)";
-const ORANGE_BORDER = "rgba(255,107,0,0.25)";
-
-const styles = {
-  section: {
-    minHeight: "100vh",
-    background: "#fafaf8",
-    fontFamily: "'Plus Jakarta Sans', sans-serif",
-    padding: "3rem 1rem 5rem",
-  },
-  container: {
-    maxWidth: 860,
-    margin: "0 auto",
-  },
-
-  /* Breadcrumb */
-  breadcrumb: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: "2.5rem",
-    fontSize: 13,
-  },
-  bcLink: { color: "#6b7280", textDecoration: "none" },
-  bcSep: { color: "#d1d5db", fontSize: 11 },
-  bcCurrent: { color: "#111827", fontWeight: 600 },
-
-  /* Hero */
-  hero: { textAlign: "center", marginBottom: "2.5rem" },
-  heroIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    background: `linear-gradient(135deg, ${ORANGE}, #FF9500)`,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    margin: "0 auto 1.25rem",
-    boxShadow: `0 10px 28px rgba(255,107,0,0.28)`,
-  },
-  heroIcon: { fontSize: 34, color: "#fff" },
-  heroTitle: {
-    fontSize: "2.25rem",
-    fontWeight: 800,
-    color: "#0f0f0f",
-    letterSpacing: "-0.03em",
-    margin: "0 0 0.75rem",
-  },
-  heroSub: {
-    fontSize: "1rem",
-    color: "#6b7280",
-    maxWidth: 520,
-    margin: "0 auto 1.5rem",
-    lineHeight: 1.6,
-  },
-  heroLink: { color: ORANGE, textDecoration: "none", fontWeight: 500 },
-
-  /* Search */
-  searchWrap: {
-    position: "relative",
-    maxWidth: 520,
-    margin: "0 auto",
-  },
-  searchIcon: {
-    position: "absolute",
-    left: 16,
-    top: "50%",
-    transform: "translateY(-50%)",
-    color: "#9ca3af",
-    fontSize: 16,
-    pointerEvents: "none",
-  },
-  searchInput: {
-    width: "100%",
-    padding: "0.875rem 3rem 0.875rem 3rem",
-    border: "1.5px solid #e5e7eb",
-    borderRadius: 14,
-    fontSize: "0.9375rem",
-    fontFamily: "inherit",
-    background: "#fff",
-    color: "#111827",
-    boxSizing: "border-box",
-    transition: "border-color 0.2s, box-shadow 0.2s",
-  },
-  clearBtn: {
-    position: "absolute",
-    right: 14,
-    top: "50%",
-    transform: "translateY(-50%)",
-    background: "none",
-    border: "none",
-    cursor: "pointer",
-    color: "#9ca3af",
-    fontSize: 15,
-    padding: 4,
-  },
-
-  /* Tabs */
-  tabs: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: "2.5rem",
-  },
-  tabBtn: (active) => ({
-    padding: "7px 16px",
-    borderRadius: 999,
-    border: active ? `1.5px solid ${ORANGE_BORDER}` : "1.5px solid #e5e7eb",
-    background: active ? ORANGE_LIGHT : "#fff",
-    color: active ? ORANGE : "#4b5563",
-    fontSize: 13,
-    fontWeight: active ? 600 : 500,
-    cursor: "pointer",
-    fontFamily: "inherit",
-    transition: "all 0.2s",
-  }),
-
-  /* Category Section */
-  section2: { marginBottom: "2.5rem" },
-  catHeader: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 14,
-  },
-  catIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    background: ORANGE_LIGHT,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  catIcon: { fontSize: 18, color: ORANGE },
-  catTitle: { fontSize: "1.375rem", fontWeight: 700, color: "#0f0f0f", margin: 0 },
-  catCount: {
-    fontSize: 12,
-    color: "#9ca3af",
-    background: "#f3f4f6",
-    padding: "3px 10px",
-    borderRadius: 999,
-    marginLeft: "auto",
-  },
-
-  /* FAQ List */
-  faqList: {
-    border: "1px solid #e5e7eb",
-    borderRadius: 16,
-    overflow: "hidden",
-    background: "#fff",
-  },
-
-  /* FAQ Item */
-  faqItem: (isOpen) => ({
-    borderBottom: "1px solid #f3f4f6",
-    background: isOpen ? "#fff9f5" : "#fff",
-    transition: "background 0.2s",
-  }),
-  faqBtn: {
-    width: "100%",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 16,
-    padding: "1.125rem 1.25rem",
-    background: "transparent",
-    border: "none",
-    cursor: "pointer",
-    textAlign: "left",
-    fontFamily: "inherit",
-  },
-  faqQ: {
-    fontSize: "0.9375rem",
-    fontWeight: 600,
-    color: "#111827",
-    flex: 1,
-    lineHeight: 1.5,
-  },
-  chevron: (isOpen) => ({
-    fontSize: 14,
-    color: isOpen ? ORANGE : "#9ca3af",
-    flexShrink: 0,
-    transition: "color 0.2s",
-  }),
-  faqAns: {
-    padding: "0 1.25rem 1.125rem",
-  },
-  faqAnsText: {
-    fontSize: "0.9375rem",
-    color: "#4b5563",
-    lineHeight: 1.75,
-    margin: 0,
-    borderLeft: `3px solid ${ORANGE}`,
-    paddingLeft: 14,
-  },
-
-  /* No Results */
-  noResults: {
-    textAlign: "center",
-    padding: "4rem 2rem",
-    background: "#fff",
-    borderRadius: 20,
-    border: "1px solid #e5e7eb",
-  },
-  noResultsIcon: { fontSize: 48, color: "#d1d5db", display: "block", marginBottom: 12 },
-  noResultsTitle: { fontSize: "1.25rem", fontWeight: 700, color: "#111827", margin: "0 0 8px" },
-  noResultsSub: { fontSize: "0.9375rem", color: "#6b7280", margin: "0 0 1.25rem" },
-  clearSearchBtn: {
-    padding: "0.625rem 1.5rem",
-    background: ORANGE,
-    color: "#fff",
-    border: "none",
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: "pointer",
-    fontFamily: "inherit",
-  },
-
-  /* CTA */
-  cta: {
-    marginTop: "3rem",
-    background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-    borderRadius: 20,
-    padding: "2rem 2.5rem",
-    display: "flex",
-    alignItems: "center",
-    gap: "1.5rem",
-    flexWrap: "wrap",
-  },
-  ctaIconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
-    background: "rgba(255,255,255,0.2)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  ctaIcon: { fontSize: 26, color: "#fff" },
-  ctaText: { flex: 1, minWidth: 180 },
-  ctaTitle: { fontSize: "1.25rem", fontWeight: 700, color: "#fff", margin: "0 0 4px" },
-  ctaSub: { fontSize: "0.9375rem", color: "rgba(255,255,255,0.85)", margin: 0 },
-  ctaBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    padding: "0.75rem 1.75rem",
-    background: "#fff",
-    color: "#667eea",
-    borderRadius: 12,
-    textDecoration: "none",
-    fontSize: "0.9375rem",
-    fontWeight: 600,
-    whiteSpace: "nowrap",
-    flexShrink: 0,
-  },
-};
-
-/* ── Global CSS (focus styles + font import) ── */
-const cssString = `
+const FAQ_STYLES = `
   @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-
-  .faq-search-input:focus {
-    outline: none;
-    border-color: #FF6B00 !important;
-    box-shadow: 0 0 0 4px rgba(255,107,0,0.1);
-  }
-  .faq-search-input::placeholder {
-    color: #9ca3af;
-  }
-  .faq-tab:hover {
-    border-color: rgba(255,107,0,0.4) !important;
-    color: #FF6B00 !important;
-  }
-  .faq-cta-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(255,255,255,0.25);
-  }
-
-  @media (max-width: 640px) {
-    .faq-section h1 { font-size: 1.75rem !important; }
-    .faq-cta { flex-direction: column; text-align: center; }
-    .faq-cta-btn { width: 100%; justify-content: center; }
-  }
+  .zfq-page { min-height: calc(100vh - 80px); padding: 24px 0 60px; font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.08), transparent 36%), radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.08), transparent 36%), #f8f7fc; }
+  .zfq-page * { box-sizing: border-box; font-family: inherit; }
+  .zfq-container { max-width: 1020px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 18px; }
+  .zfq-hero { background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 10px 30px rgba(79, 70, 229, 0.08); }
+  .zfq-rainbow { height: 4px; background: linear-gradient(90deg, #6366f1, #ec4899, #f97316, #10b981, #06b6d4); }
+  .zfq-hero-body { padding: 30px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .zfq-eyebrow { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #6d28d9; background: #f5f3ff; border: 1px solid #ddd6fe; margin-bottom: 10px; }
+  .zfq-hero-body h1 { margin: 0 0 6px; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 800; color: #0f172a; }
+  .zfq-hero-body p { margin: 0 0 18px; font-size: 0.92rem; color: #64748b; }
+  .zfq-sw { position: relative; width: 100%; max-width: 520px; }
+  .zfq-si { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  .zfq-sw input { width: 100%; height: 44px; padding: 0 38px; border-radius: 6px; border: 1.5px solid #e2e8f0; background: #f8fafc; font-size: 13.5px; outline: none; }
+  .zfq-sw input:focus { border-color: #6366f1; background: #fff; }
+  .zfq-sw button { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); border: none; background: #e2e8f0; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zfq-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .zfq-cats { display: flex; flex-wrap: wrap; gap: 7px; }
+  .zfq-cat { padding: 6px 13px; border-radius: 999px; border: 1.5px solid #e2e8f0; background: #fff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .zfq-cat.active { background: linear-gradient(135deg, #6366f1, #ec4899); border-color: transparent; color: #fff; }
+  .zfq-expand-btn { padding: 6px 13px; border-radius: 5px; border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .zfq-groups { display: flex; flex-direction: column; gap: 16px; }
+  .zfq-group { background: #fff; border-radius: 6px; padding: 16px 18px; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.04); display: flex; flex-direction: column; gap: 8px; }
+  .zfq-g-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9; font-size: 11.5px; color: #94a3b8; font-weight: 700; }
+  .zfq-g-badge { padding: 4px 10px; border-radius: 5px; background: var(--gb); color: var(--gc); font-size: 11.5px; font-weight: 800; }
+  .zfq-item { border: 1px solid #f1f5f9; border-radius: 6px; overflow: hidden; }
+  .zfq-item.is-open { border-color: color-mix(in srgb, var(--gc) 35%, #e2e8f0); }
+  .zfq-q { width: 100%; padding: 13px 15px; border: none; background: transparent; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.92rem; font-weight: 700; color: #0f172a; text-align: left; cursor: pointer; }
+  .zfq-chev { color: #94a3b8; transition: transform 0.2s ease; flex-shrink: 0; }
+  .zfq-item.is-open .zfq-chev { transform: rotate(180deg); color: var(--gc); }
+  .zfq-a { padding: 0 15px 14px; font-size: 0.87rem; color: #475569; line-height: 1.6; }
+  .zfq-a p { margin: 0 0 10px; }
+  .zfq-vote-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; color: #94a3b8; }
+  .zfq-vote-row button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .zfq-vote-row button.yes { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+  .zfq-vote-row button.no { background: #fff1f2; border-color: #fda4af; color: #be123c; }
+  .zfq-empty { background: #fff; border-radius: 6px; padding: 48px 20px; text-align: center; color: #64748b; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .zfq-empty button { margin-top: 6px; padding: 8px 16px; border: none; border-radius: 5px; background: #6366f1; color: #fff; font-weight: 700; cursor: pointer; }
+  .zfq-cta-card { border-radius: 6px; padding: 22px 26px; background: linear-gradient(135deg, #4f46e5, #ec4899); color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .zfq-cta-card h3 { margin: 0 0 4px; font-size: 1.2rem; font-weight: 800; }
+  .zfq-cta-card p { margin: 0; font-size: 0.88rem; opacity: 0.9; }
+  .zfq-cta-btn { height: 42px; padding: 0 20px; border-radius: 6px; background: #fff; color: #4f46e5; text-decoration: none; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px; }
 `;
 
 export default FAQ;

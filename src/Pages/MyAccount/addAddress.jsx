@@ -328,7 +328,7 @@ const AddAddress = () => {
                             <strong>आपने location permission deny कर दी है।</strong> Address add करने के लिए location access जरूरी है।
                         </p>
                         
-                        <div style={{ background: '#eff6ff', padding: '16px', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
+                        <div style={{ background: '#eff6ff', padding: '16px', borderRadius: '5px', border: '1px solid #bfdbfe' }}>
                             <p style={{ fontSize: '13px', fontWeight: 600, color: '#1e40af', marginBottom: '12px' }}>
                                 📱 Permission कैसे allow करें:
                             </p>
@@ -340,7 +340,7 @@ const AddAddress = () => {
                             </ol>
                         </div>
 
-                        <div style={{ marginTop: '16px', padding: '12px', background: '#fef3c7', borderRadius: '6px', border: '1px solid #fcd34d' }}>
+                        <div style={{ marginTop: '16px', padding: '12px', background: '#fef3c7', borderRadius: '4px', border: '1px solid #fcd34d' }}>
                             <p style={{ fontSize: '12px', color: '#92400e', margin: 0, lineHeight: '1.5' }}>
                                 💡 <strong>Note:</strong> आपकी location सिर्फ delivery के लिए use होगी। हम इसे safe रखते हैं।
                             </p>
@@ -355,7 +355,7 @@ const AddAddress = () => {
                             color: '#374151',
                             fontWeight: 600,
                             padding: '8px 20px',
-                            borderRadius: '8px',
+                            borderRadius: '5px',
                             textTransform: 'none'
                         }}
                     >
@@ -372,7 +372,7 @@ const AddAddress = () => {
                             color: '#fff',
                             fontWeight: 600,
                             padding: '8px 20px',
-                            borderRadius: '8px',
+                            borderRadius: '5px',
                             textTransform: 'none'
                         }}
                     >

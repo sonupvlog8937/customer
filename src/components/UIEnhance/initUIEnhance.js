@@ -1,5 +1,5 @@
-// Scroll-reveal: sections / cards ko smoothly fade-up karta hai.
-// Header me ek baar call hota hai; dobara call karna safe hai.
+// Scroll-reveal + global circular button click loader.
+// Header / main.jsx me ek baar call hota hai; dobara call karna safe hai.
 let started = false;
 
 const SELECTOR = [
@@ -11,9 +11,71 @@ const SELECTOR = [
   ".card",
 ].join(",");
 
+const BTN_MATCH = [
+  "button",
+  ".MuiButton-root",
+  ".MuiIconButton-root",
+  "a.btn-org",
+  "a.btn-primary",
+  "a.btn-border",
+  ".gmo-action-btn",
+].join(",");
+
+const BTN_IGNORE_CLOSEST =
+  ".swiper-button-next, .swiper-button-prev, .MuiPagination-root, .zd-no-btn-loader";
+
+const INLINE_SPINNER_SELECTOR =
+  ".MuiCircularProgress-root, .gmo-spin, .gmo-spin--current, [role='progressbar']";
+
+const BTN_LOADER_MS = 480;
+
+const attachButtonClickLoader = () => {
+  const btnTimers = new WeakMap();
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== "function") return;
+      const btn = target.closest(BTN_MATCH);
+      if (!btn) return;
+      if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
+      if (btn.hasAttribute("data-no-btn-loader")) return;
+      if (btn.closest(BTN_IGNORE_CLOSEST)) return;
+      if (btn.querySelector(INLINE_SPINNER_SELECTOR)) return;
+
+      const prevTimer = btnTimers.get(btn);
+      if (prevTimer) {
+        clearTimeout(prevTimer);
+      }
+
+      btn.classList.add("zd-btn-loading");
+
+      const earlyCheck = setTimeout(() => {
+        if (btn.disabled || btn.querySelector(INLINE_SPINNER_SELECTOR)) {
+          btn.classList.remove("zd-btn-loading");
+        }
+      }, 60);
+
+      const timer = setTimeout(() => {
+        clearTimeout(earlyCheck);
+        btn.classList.remove("zd-btn-loading");
+        btnTimers.delete(btn);
+      }, BTN_LOADER_MS);
+
+      btnTimers.set(btn, timer);
+    },
+    true,
+  );
+};
+
 export function initUIEnhance() {
   if (started || typeof window === "undefined") return;
   started = true;
+
+  // Always wire circular loading feedback on button clicks
+  attachButtonClickLoader();
+
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
   const io = new IntersectionObserver(
@@ -30,7 +92,7 @@ export function initUIEnhance() {
 
   const scan = () => {
     document.querySelectorAll(SELECTOR).forEach((el) => {
-      if (el.dataset.ue || el.classList.contains("scroll-reveal")) return;
+      if (el.dataset.ue || el.classList.contains("scroll-reveal") || el.closest(".home-root")) return;
       el.dataset.ue = "1";
       el.classList.add("ue-reveal");
       io.observe(el);

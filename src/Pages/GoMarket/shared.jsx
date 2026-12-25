@@ -111,9 +111,10 @@ export const STYLES = `
 .gmp-card-banner-container { position: relative; height: 160px; overflow: hidden; }
 .gmp-card-banner-container .gmp-card-banner { height: 100%; }
 .gmp-card-badge { position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.85); backdrop-filter: blur(8px); color: #fff; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 8px; }
-.gmp-card-open-badge { position: absolute; top: 10px; right: 10px; background: #16a34a; color: #fff; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 8px; animation: pulse 2s infinite; }
-.gmp-card-sponsored-badge { position: absolute; top: 10px; right: 10px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-size: 10px; font-weight: 800; padding: 5px 10px; border-radius: 8px; box-shadow: 0 2px 8px rgba(245,158,11,0.4); letter-spacing: 0.02em; }
-.gmp-card-open-badge.with-sponsored { top: 42px; }
+.gmp-card-open-badge { position: absolute; top: 10px; right: 10px; background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 999px; box-shadow: 0 4px 12px rgba(16,185,129,0.35); }
+.gmp-card-closed-badge { position: absolute; top: 10px; right: 10px; background: rgba(15,23,42,0.78); backdrop-filter: blur(6px); color: #fca5a5; font-size: 10px; font-weight: 700; padding: 5px 10px; border-radius: 999px; }
+.gmp-card-sponsored-badge { position: absolute; top: 10px; left: 10px; background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; font-size: 10px; font-weight: 800; padding: 5px 11px; border-radius: 999px; box-shadow: 0 4px 14px rgba(245,158,11,0.45); letter-spacing: 0.03em; z-index: 2; }
+.gmp-card-open-badge.with-sponsored { top: 10px; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
 .gmp-card-logo-wrapper { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); z-index: 10; }
 .gmp-card-logo { width: 72px; height: 72px; border-radius: 16px; border: 4px solid #fff; object-fit: cover; box-shadow: 0 8px 24px rgba(0,0,0,0.15); background: #fff; }
@@ -164,9 +165,37 @@ export const CatalogToolbar = ({
           className="gmp-input" 
           value={search} 
           onChange={(e) => setSearch(e.target.value)} 
-          placeholder="Search shops & restaurants…"
+          placeholder="Search shops, restaurants, areas…"
           autoComplete="off"
+          style={{ paddingRight: search ? 34 : 14 }}
         />
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            aria-label="Clear search"
+            style={{
+              position: "absolute",
+              right: 10,
+              top: "50%",
+              transform: "translateY(-50%)",
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              border: "none",
+              background: "#f1f5f9",
+              color: "#64748b",
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            ✕
+          </button>
+        )}
         
         {/* Suggestions Dropdown */}
         {showSuggestions && (suggestions.length > 0 || suggestionsLoading) && (

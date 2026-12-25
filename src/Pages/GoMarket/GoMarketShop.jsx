@@ -1,41 +1,52 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchDataFromApi } from "../../utils/api";
 import { followGoMarketShop, unfollowGoMarketShop } from "../../store/goMarketSlice";
 import toast from "react-hot-toast";
-import { Breadcrumb, STYLES, StarRating, img } from "./shared";
+import { Breadcrumb, STYLES, img } from "./shared";
 import GoMarketShopCatalog from "./GoMarketShopCatalog";
+import { setOutletCombinedStatsOverride } from "./reviewHelpers";
 import { getOutletBaseMinutes, getOutletDistanceEta } from "../../utils/geoCoords";
+import "./outlet-enhanced.css";
 
 const GoMarketShop = () => {
   const { id } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const isLogin = useSelector((s) => s.app.isLogin);
+  const authChecking = useSelector((s) => s.app.authChecking);
   const userData = useSelector((s) => s.app.userData);
   const [shop, setShop] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [followBusy, setFollowBusy] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
 
   useEffect(() => {
-    if (!isLogin) navigate("/login");
-  }, [isLogin, navigate]);
-
-  const loadShop = useCallback(() => {
-    if (!id) return;
-    setLoading(true);
-    fetchDataFromApi(`/api/go-market/grocery-shops/${id}/catalog?limit=1&page=1`)
-      .then((res) => {
-        if (res?.success || res?.error === false) setShop(res.shop);
-      })
-      .finally(() => setLoading(false));
-  }, [id]);
+    if (!shop?._id) return;
+    setOutletCombinedStatsOverride(shop._id, {
+      rating: shop.rating ?? 0,
+      reviewCount: shop.reviewCount ?? shop.totalReviews ?? 0,
+      outletAverageRating: shop.outletAverageRating ?? 0,
+      outletReviewCount: shop.outletReviewCount ?? 0,
+      productAverageRating: shop.productAverageRating ?? 0,
+      productReviewCount: shop.productReviewCount ?? 0,
+    });
+  }, [shop?._id, shop?.rating, shop?.reviewCount, shop?.totalReviews, shop?.outletAverageRating, shop?.outletReviewCount, shop?.productAverageRating, shop?.productReviewCount]);
 
   useEffect(() => {
-    loadShop();
-  }, [loadShop]);
+    if (!authChecking && !isLogin) {
+      navigate("/login", {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}` },
+      });
+    }
+  }, [authChecking, isLogin, navigate, location.pathname, location.search]);
+
+  // Reset shop details cleanly when navigating between shops
+  useEffect(() => {
+    setShop(null);
+    setDescExpanded(false);
+  }, [id]);
 
   const handleFollowToggle = async () => {
     if (!isLogin) {
@@ -54,7 +65,7 @@ const GoMarketShop = () => {
         isFollowing: data?.isFollowing ?? !s.isFollowing,
         followerCount: data?.followerCount ?? s.followerCount,
       }));
-      toast.success(shop.isFollowing ? "Unfollowed" : "Following shop");
+      toast.success(shop.isFollowing ? "Unfollowed" : `Following ${shop.shopName}`);
     } catch {
       toast.error("Could not update follow");
     } finally {
@@ -62,25 +73,41 @@ const GoMarketShop = () => {
     }
   };
 
-  if (!shop && loading) {
-    return (
-      <div className="gmp-root">
-        <style>{STYLES}</style>
-        <div className="gmp-empty">Loading shop…</div>
-      </div>
-    );
-  }
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: shop?.shopName || "Go Market Shop",
+          text: `Shop from ${shop?.shopName || "this store"} on ZeeDaddy Go Market!`,
+          url,
+        });
+        return;
+      }
+    } catch { /* fallback to clipboard */ }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Shop link copied!");
+    } catch {
+      toast.error("Could not copy link");
+    }
+  };
 
   const marketId = shop?.marketId?._id || shop?.marketId;
   const followerCount = shop?.followerCount ?? 0;
-  const productRating = shop?.productAverageRating ?? shop?.rating ?? 0;
-  const reviewTotal = shop?.productReviewCount ?? shop?.totalReviews ?? 0;
+  const combinedRating = Number(shop?.rating ?? 0);
+  const combinedReviewCount = Number(shop?.reviewCount ?? shop?.totalReviews ?? 0);
+  const productReviewCount = Number(shop?.productReviewCount ?? 0);
+  const reviewTooltip =
+    productReviewCount > 0
+      ? `${productReviewCount} product review${productReviewCount === 1 ? "" : "s"}`
+      : "Based on product reviews";
+  const userCoords = userData?.goMarketLocation?.coordinates;
+  const isClosed = shop && shop.isOpen === false;
 
-  // Calculate distance with road factor (1.35x)
-  const userLocation = userData?.goMarketLocation?.coordinates;
   const { distanceDisplay, estimatedTime } = getOutletDistanceEta({
-    userLat: userLocation?.[1] ?? null, // GeoJSON format: [lng, lat]
-    userLng: userLocation?.[0] ?? null,
+    userLat: userCoords?.[1] ?? null,
+    userLng: userCoords?.[0] ?? null,
     shopLat: shop?.latitude,
     shopLng: shop?.longitude,
     marketLat: shop?.marketId?.latitude,
@@ -88,110 +115,157 @@ const GoMarketShop = () => {
     baseMinutes: getOutletBaseMinutes("grocery"),
   });
 
-  console.log('🔍 Shop Distance (Road-Based):', {
-    userLocation,
-    shopCoords: { lat: shop?.latitude, lng: shop?.longitude },
-    distanceDisplay,
-    estimatedTime,
-    note: 'Distance includes 1.35x road factor matching cart/checkout'
-  });
+  const shopLat = Number(shop?.latitude || shop?.marketId?.latitude);
+  const shopLng = Number(shop?.longitude || shop?.marketId?.longitude);
+  const mapsUrl = Number.isFinite(shopLat) && Number.isFinite(shopLng) && shopLat !== 0 && shopLng !== 0
+    ? `https://www.google.com/maps/dir/?api=1&destination=${shopLat},${shopLng}`
+    : null;
 
   return (
-    <div className="gmp-root">
+    <div className="gmp-root gmo-page">
       <style>{STYLES}</style>
-      <div className="gmp-detail-head">
-        <img src={img(shop?.shopBanner)} className="gmp-detail-banner" alt="" />
-        <div className="gmp-detail-info">
-          <img src={img(shop?.shopLogo)} className="gmp-detail-logo" alt="" />
-          <div className="gmp-detail-body" style={{ flex: 1 }}>
-            <Breadcrumb
-              items={[
-                { to: "/go-market", label: "Go Market" },
-                ...(marketId
-                  ? [{ to: `/go-market/market/${marketId}`, label: shop?.marketId?.name || "Market" }]
-                  : []),
-                { label: shop?.shopName },
-              ]}
-            />
-            <h1>{shop?.shopName}</h1>
-            <div className="gmp-meta-row">
-              <span className="gmp-meta-chip">📍 {shop?.address}</span>
-              {distanceDisplay && (
-                <span className="gmp-meta-chip" style={{ backgroundColor: '#FEF3C7', color: '#92400E', fontWeight: 600 }}>
-                  📍 {distanceDisplay} away
-                  {estimatedTime && ` • 🕐 ${estimatedTime} min`}
-                </span>
-              )}
-              <span className="gmp-meta-chip">
-                <StarRating value={productRating} /> {Number(productRating || 0).toFixed(1)} avg product rating
-              </span>
-              <span className="gmp-meta-chip">👥 {followerCount} followers</span>
-              <span className="gmp-meta-chip">💬 {reviewTotal} product reviews</span>
-              <span className="gmp-meta-chip">📦 {shop?.totalProducts || 0} products</span>
-              <span className={`gmp-status ${shop?.isOpen ? "open" : "closed"}`}>
-                {shop?.isOpen ? "Open" : "Closed"}
-              </span>
+
+      {/* ── Hero Header (Hydrated from single primary catalog request!) ── */}
+      {!shop ? (
+        <div className="gmo-hero">
+          <div className="gmo-hero__rainbow" />
+          <div className="gmo-skel" style={{ height: 220, borderRadius: 0 }} />
+          <div className="gmo-hero__content" style={{ paddingTop: 14 }}>
+            <div className="gmo-hero__logo-wrap">
+              <div className="gmo-skel" style={{ width: 96, height: 96, borderRadius: 12, border: "4px solid #fff" }} />
             </div>
-            {shop?.description && (
-              <div style={{ marginTop: 10, maxWidth: 640 }}>
-                <p style={{ 
-                  fontSize: 14, 
-                  color: "#475569", 
-                  lineHeight: 1.55,
-                  display: '-webkit-box',
-                  WebkitLineClamp: descExpanded ? 'unset' : 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: descExpanded ? 'visible' : 'hidden',
-                  textOverflow: 'ellipsis'
-                }}>
-                  {shop.description}
-                </p>
-                {shop.description.length > 100 && (
-                  <button 
-                    type="button"
-                    onClick={() => setDescExpanded(!descExpanded)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#3b82f6',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: '4px 0',
-                      marginTop: 4
-                    }}
-                  >
-                    {descExpanded ? 'Show less' : 'Read more'}
-                  </button>
-                )}
-              </div>
-            )}
-            <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className={`gmp-btn ${shop?.isFollowing ? "gmp-btn-outline" : "gmp-btn-primary"}`}
-                disabled={followBusy}
-                onClick={handleFollowToggle}
-              >
-                {shop?.isFollowing ? "✓ Following" : "❤️ Follow"}
-              </button>
-              {shop?.ownerId?.mobile && (
-                <a
-                  className="gmp-btn gmp-btn-outline"
-                  href={`tel:${shop.ownerId.mobile}`}
-                  style={{ textDecoration: "none" }}
-                >
-                  📞 Contact
-                </a>
-              )}
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10, paddingTop: 6 }}>
+              <div className="gmo-skel" style={{ height: 28, width: "45%" }} />
+              <div className="gmo-skel" style={{ height: 20, width: "70%" }} />
+              <div className="gmo-skel" style={{ height: 34, width: 260 }} />
             </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <section className="gmo-hero">
+          <div className="gmo-hero__rainbow" />
+          <div className="gmo-hero__banner-wrap">
+            <img
+              src={img(shop.shopBanner)}
+              className={`gmo-hero__banner${isClosed ? " is-closed" : ""}`}
+              alt={shop.shopName}
+            />
+            <div className="gmo-hero__scrim" />
+            <div className="gmo-hero__top-badges">
+              <div>
+                {shop.isSponsored && (
+                  <span className="gmo-badge gmo-badge--sponsored">⭐ Sponsored</span>
+                )}
+              </div>
+              <span className={`gmo-badge ${isClosed ? "gmo-badge--closed" : "gmo-badge--open"}`}>
+                {isClosed ? "Closed" : "● Open Now"}
+              </span>
+            </div>
+          </div>
+
+          <div className="gmo-hero__content">
+            <div className="gmo-hero__logo-wrap">
+              <img src={img(shop.shopLogo)} className="gmo-hero__logo" alt={shop.shopName} />
+            </div>
+
+            <div className="gmo-hero__body">
+              <Breadcrumb
+                items={[
+                  { to: "/go-market", label: "Go Market" },
+                  ...(marketId
+                    ? [{ to: `/go-market/market/${marketId}`, label: shop.marketId?.name || "Market" }]
+                    : []),
+                  { label: shop.shopName },
+                ]}
+              />
+              <h1 className="gmo-hero__title">{shop.shopName}</h1>
+
+              <div className="gmo-hero__stats">
+                {shop.address && (
+                  <span className="gmo-stat-chip gmo-stat-chip--addr">📍 {shop.address}</span>
+                )}
+                {distanceDisplay && (
+                  <span className="gmo-stat-chip gmo-stat-chip--eta">
+                    📍 {distanceDisplay}{estimatedTime ? ` · 🕐 ${estimatedTime} min` : ""}
+                  </span>
+                )}
+                <span className="gmo-stat-chip gmo-stat-chip--star" title={reviewTooltip}>
+                  ⭐ {combinedRating.toFixed(1)} rating
+                </span>
+                <span className="gmo-stat-chip gmo-stat-chip--pink">
+                  ❤️ {followerCount} followers
+                </span>
+                <span className="gmo-stat-chip gmo-stat-chip--blue" title={reviewTooltip}>
+                  💬 {combinedReviewCount} reviews
+                </span>
+                <span className="gmo-stat-chip gmo-stat-chip--teal">
+                  📦 {shop.totalProducts || 0} products
+                </span>
+              </div>
+
+              {shop.description && (
+                <div>
+                  <p className={`gmo-hero__desc${descExpanded ? "" : " is-clamped"}`}>
+                    {shop.description}
+                  </p>
+                  {shop.description.length > 120 && (
+                    <button
+                      type="button"
+                      className="gmo-readmore"
+                      onClick={() => setDescExpanded((p) => !p)}
+                    >
+                      {descExpanded ? "Show less" : "Read more"}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="gmo-hero__actions">
+                <button
+                  type="button"
+                  className={`gmo-action-btn ${shop.isFollowing ? "gmo-action-btn--following" : "gmo-action-btn--primary"}`}
+                  disabled={followBusy}
+                  aria-busy={followBusy}
+                  onClick={handleFollowToggle}
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 128 }}
+                >
+                  {followBusy ? (
+                    <span className="gmo-spin--current" aria-hidden="true" />
+                  ) : shop.isFollowing ? (
+                    "✓ Following"
+                  ) : (
+                    "❤️ Follow Shop"
+                  )}
+                </button>
+                <button type="button" className="gmo-action-btn" onClick={handleShare}>
+                  🔗 Share
+                </button>
+                {shop.ownerId?.mobile && (
+                  <a className="gmo-action-btn" href={`tel:${shop.ownerId.mobile}`}>
+                    📞 Call
+                  </a>
+                )}
+                {mapsUrl && (
+                  <a className="gmo-action-btn" href={mapsUrl} target="_blank" rel="noreferrer">
+                    🗺️ Directions
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {isClosed && (
+        <div className="gmp-container">
+          <div className="gmo-closed-alert">
+            ⚠️ This shop is currently closed. You can browse products and save them to your wishlist, or follow to check back later.
+          </div>
+        </div>
+      )}
 
       <div className="gmp-container">
-        <h2 style={{ fontSize: 18, fontWeight: 800, margin: "20px 0 0" }}>Products</h2>
-        <GoMarketShopCatalog shopId={id} />
+        <GoMarketShopCatalog shopId={id} onShop={setShop} />
       </div>
     </div>
   );

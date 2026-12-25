@@ -1,86 +1,50 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { fetchDataFromApi, postData } from "../../utils/api";
 import { StarRating } from "./shared";
+import {
+  BAR_COLORS,
+  QUICK_TAGS_BY_TYPE,
+  SORT_OPTIONS,
+  STAR_MOODS,
+  dedupeReviewsById,
+  formatRelativeDate,
+  getAvatarGradient,
+  getInitials,
+  getPositivePercent,
+  getRatingBadgeTone,
+  getReviewCache,
+  getSentimentLabel,
+  invalidateReviewCache,
+  normalizeBreakdown,
+  notifyGoMarketReviewsUpdated,
+  readHelpfulSet,
+  setReviewCache,
+  toggleHelpfulId,
+} from "./reviewHelpers";
+import "./reviews-enhanced.css";
 
-const MODAL_STYLES = `
-.gmp-modal-backdrop {
-  position: fixed; inset: 0; z-index: 9999;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(6px);
-  display: flex; align-items: flex-end; justify-content: center;
-  padding: 0;
-  animation: gmpModalIn .2s ease;
-}
-@media (min-width: 640px) {
-  .gmp-modal-backdrop { align-items: center; padding: 24px; }
-}
-@keyframes gmpModalIn { from { opacity: 0; } to { opacity: 1; } }
-.gmp-modal-panel {
-  background: #fff;
-  width: 100%;
-  max-width: 520px;
-  max-height: 92vh;
-  border-radius: 20px 20px 0 0;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 -8px 40px rgba(15,23,42,.18);
-  animation: gmpPanelUp .28s cubic-bezier(.22,1,.36,1);
-}
-@media (min-width: 640px) {
-  .gmp-modal-panel { border-radius: 20px; max-height: 88vh; }
-}
-@keyframes gmpPanelUp { from { transform: translateY(24px); opacity: .9; } to { transform: translateY(0); opacity: 1; } }
-.gmp-modal-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 16px 18px;
-  border-bottom: 1px solid #e2e8f0;
-  flex-shrink: 0;
-}
-.gmp-modal-close {
-  width: 36px; height: 36px; border-radius: 10px;
-  border: 1px solid #e2e8f0; background: #f8fafc;
-  font-size: 20px; cursor: pointer; color: #334155;
-  display: flex; align-items: center; justify-content: center;
-  transition: background .15s;
-}
-.gmp-modal-close:hover { background: #fee2e2; color: #dc2626; }
-.gmp-modal-body { overflow-y: auto; padding: 16px 18px 24px; flex: 1; }
-.gmp-reviews-score { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.gmp-reviews-score-num { font-size: 40px; font-weight: 800; color: #0f172a; line-height: 1; }
-.gmp-review-item { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid #f1f5f9; }
-.gmp-review-avatar {
-  width: 40px; height: 40px; border-radius: 50%;
-  background: linear-gradient(135deg,#2563eb,#7c3aed);
-  color: #fff; font-weight: 700; font-size: 14px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.gmp-review-form { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 16px; }
-.gmp-review-form textarea {
-  width: 100%; min-height: 80px; border: 1.5px solid #e2e8f0; border-radius: 12px;
-  padding: 12px; font-size: 14px; resize: vertical; font-family: inherit;
-}
-.gmp-star-pick { display: flex; gap: 4px; margin: 8px 0; }
-.gmp-star-pick button { background: none; border: none; font-size: 26px; cursor: pointer; opacity: .35; padding: 0; }
-.gmp-star-pick button.on { opacity: 1; transform: scale(1.08); }
-.gmp-infinite-loader { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: #64748b; font-size: 13px; font-weight: 600; }
-.gmp-infinite-dots span { width: 6px; height: 6px; border-radius: 50%; background: #2563eb; display: inline-block; animation: gmpDot 1.2s infinite ease-in-out; margin: 0 2px; }
-.gmp-infinite-dots span:nth-child(2) { animation-delay: .15s; }
-.gmp-infinite-dots span:nth-child(3) { animation-delay: .3s; }
-@keyframes gmpDot { 0%,80%,100% { transform: scale(.6); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
-`;
+const LIMIT = 8;
 
-const buildFetchUrl = (mode, { outletId, outletType, productId }, page) => {
+const buildFetchUrl = (mode, { outletId, outletType, productId }, page, sortBy, starFilter, searchText) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(LIMIT),
+    sort: sortBy,
+  });
+  if (starFilter >= 1 && starFilter <= 5) params.set("rating", String(starFilter));
+  if (searchText.trim()) params.set("search", searchText.trim());
+
   if (mode === "product") {
-    return `/api/product/reviews/${productId}?page=${page}&limit=8&sort=NEWEST`;
+    return `/api/product/reviews/${productId}?${params.toString()}`;
   }
   const base =
     outletType === "restaurant"
       ? `/api/go-market/restaurants/${outletId}/reviews`
       : `/api/go-market/grocery-shops/${outletId}/reviews`;
-  return `${base}?page=${page}&limit=8&sort=NEWEST`;
+  return `${base}?${params.toString()}`;
 };
 
 export function ReviewRatingModal({
@@ -98,106 +62,207 @@ export function ReviewRatingModal({
   onStatsChange,
 }) {
   const navigate = useNavigate();
+  const bodyRef = useRef(null);
   const sentinelRef = useRef(null);
+  const seqRef = useRef(0);
   const loadingMoreRef = useRef(false);
-  const hasMoreRef = useRef(true);
+  const hasMoreRef = useRef(false);
   const pageRef = useRef(1);
 
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [avgRating, setAvgRating] = useState(initialAverage);
-  const [totalReviews, setTotalReviews] = useState(initialTotal);
+  const [hasMore, setHasMore] = useState(false);
+  const [avgRating, setAvgRating] = useState(Number(initialAverage || 0));
+  const [totalReviews, setTotalReviews] = useState(Number(initialTotal || 0));
+  const [filteredTotal, setFilteredTotal] = useState(Number(initialTotal || 0));
   const [breakdown, setBreakdown] = useState({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+
+  const [sortBy, setSortBy] = useState("NEWEST");
+  const [starFilter, setStarFilter] = useState(0);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
   const [draftRating, setDraftRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState(0);
   const [draftText, setDraftText] = useState("");
+  const [selectedTags, setSelectedTags] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
-  const entityKey = mode === "product" ? productId : `${outletType}-${outletId}`;
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [helpfulIds, setHelpfulIds] = useState(() => readHelpfulSet());
+
+  const entityKey = mode === "product" ? `product:${productId}:` : `outlet:${outletType}:${outletId}:`;
+  const quickTags = useMemo(() => {
+    if (mode === "product") return QUICK_TAGS_BY_TYPE.product;
+    return QUICK_TAGS_BY_TYPE[outletType === "restaurant" ? "restaurant" : "grocery"];
+  }, [mode, outletType]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(searchInput.trim()), 280);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const applyStats = useCallback(
+    (payload) => {
+      const avg = payload?.averageRating ?? payload?.avgRating;
+      const total = payload?.totalReviews ?? payload?.total;
+      const nextFiltered = payload?.filteredTotal ?? total;
+      if (avg != null) setAvgRating(Number(avg));
+      if (total != null) {
+        setTotalReviews(Number(total));
+        onStatsChange?.({
+          averageRating: Number(avg ?? avgRating),
+          totalReviews: Number(total),
+          breakdown: payload?.breakdown ? normalizeBreakdown(payload.breakdown) : undefined,
+        });
+      }
+      if (nextFiltered != null) setFilteredTotal(Number(nextFiltered));
+      if (payload?.breakdown) setBreakdown(normalizeBreakdown(payload.breakdown));
+    },
+    [avgRating, onStatsChange],
+  );
 
   const loadPage = useCallback(
-    async (pageNum, append = false) => {
+    async (pageNum, append = false, { skipCache = false } = {}) => {
       if (!open) return;
       const id = mode === "product" ? productId : outletId;
       if (!id) return;
+
+      const url = buildFetchUrl(mode, { outletId, outletType, productId }, pageNum, sortBy, starFilter, searchQuery);
+      const cacheKey = `${entityKey}${url.split("?")[1] || ""}`;
 
       if (append) {
         if (loadingMoreRef.current || !hasMoreRef.current) return;
         loadingMoreRef.current = true;
         setLoadingMore(true);
       } else {
-        setLoading(true);
+        const cached = !skipCache ? getReviewCache(cacheKey) : null;
+        if (cached) {
+          const list = Array.isArray(cached.reviews) ? cached.reviews : [];
+          setReviews(dedupeReviewsById(list));
+          const more = Boolean(cached.hasMore);
+          hasMoreRef.current = more;
+          setHasMore(more);
+          pageRef.current = pageNum;
+          applyStats(cached);
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
       }
 
+      const seq = ++seqRef.current;
       try {
-        const res = await fetchDataFromApi(
-          buildFetchUrl(mode, { outletId, outletType, productId }, pageNum),
-        );
-        const payload = res?.data || res;
-        const list = payload?.reviews || [];
-        setReviews((prev) => (append ? [...prev, ...list] : list));
-        const more = Boolean(payload?.hasMore);
+        const res = await fetchDataFromApi(url);
+        if (seq !== seqRef.current) return;
+
+        const payload = res?.data || res || {};
+        const list = Array.isArray(payload.reviews) ? payload.reviews : [];
+        const more = Boolean(payload.hasMore);
+        setReviews((prev) => (append ? dedupeReviewsById([...prev, ...list]) : dedupeReviewsById(list)));
         hasMoreRef.current = more;
         setHasMore(more);
         pageRef.current = pageNum;
+        applyStats(payload);
 
-        const avg = payload?.averageRating ?? payload?.avgRating;
-        const total = payload?.totalReviews ?? payload?.total;
-        if (avg != null) setAvgRating(Number(avg));
-        if (total != null) {
-          setTotalReviews(total);
-          onStatsChange?.({ averageRating: Number(avg ?? avgRating), totalReviews: total });
-        }
-        if (payload?.breakdown) setBreakdown(payload.breakdown);
+        if (!append) setReviewCache(cacheKey, payload);
       } catch {
+        if (seq !== seqRef.current) return;
         if (!append) setReviews([]);
         hasMoreRef.current = false;
         setHasMore(false);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (seq === seqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
         loadingMoreRef.current = false;
       }
     },
-    [open, mode, outletId, outletType, productId, onStatsChange, avgRating],
+    [open, mode, outletId, outletType, productId, sortBy, starFilter, searchQuery, entityKey, applyStats],
   );
 
+  // Reset modal state on open/entity switch
   useEffect(() => {
     if (!open) return;
-    setReviews([]);
     setDraftText("");
     setDraftRating(5);
-    hasMoreRef.current = true;
+    setSelectedTags([]);
+    setSortBy("NEWEST");
+    setStarFilter(0);
+    setSearchInput("");
+    setSearchQuery("");
+    setAvgRating(Number(initialAverage || 0));
+    setTotalReviews(Number(initialTotal || 0));
+    setFilteredTotal(Number(initialTotal || 0));
+    setHelpfulIds(readHelpfulSet());
     pageRef.current = 1;
-    setHasMore(true);
-    setAvgRating(initialAverage);
-    setTotalReviews(initialTotal);
-    loadPage(1, false);
+    hasMoreRef.current = false;
   }, [open, entityKey]);
 
+  // Fetch when open or filter/sort/search changes
+  useEffect(() => {
+    if (!open) return;
+    pageRef.current = 1;
+    hasMoreRef.current = false;
+    loadPage(1, false);
+  }, [open, entityKey, sortBy, starFilter, searchQuery]);
+
+  // Infinite scroll inside modal body
   useEffect(() => {
     if (!open) return undefined;
     const el = sentinelRef.current;
-    if (!el) return undefined;
+    const rootEl = bodyRef.current;
+    if (!el || !rootEl) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && hasMoreRef.current && !loadingMoreRef.current && !loading) {
           loadPage(pageRef.current + 1, true);
         }
       },
-      { root: el.parentElement?.parentElement, rootMargin: "80px", threshold: 0 },
+      { root: rootEl, rootMargin: "100px", threshold: 0 },
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, [open, loading, loadingMore, loadPage, reviews.length]);
 
+  // Body scroll lock & Escape close
   useEffect(() => {
     if (!open) return undefined;
-    const prev = document.body.style.overflow;
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [open]);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  const handleToggleTag = (tag) => {
+    setSelectedTags((prev) => {
+      const exists = prev.includes(tag);
+      const next = exists ? prev.filter((t) => t !== tag) : [...prev, tag];
+      setDraftText((current) => {
+        const cleaned = current.trim();
+        if (!exists && !cleaned.toLowerCase().includes(tag.toLowerCase())) {
+          return cleaned ? `${cleaned}. ${tag}` : tag;
+        }
+        if (exists) {
+          return cleaned
+            .replace(new RegExp(`(^|\\.\\s*)${tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\.|$)`, "ig"), "")
+            .replace(/\s*\.\s*\./g, ".")
+            .replace(/^\s*\.\s*|\s*\.\s*$/g, "")
+            .trim();
+        }
+        return current;
+      });
+      return next;
+    });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -231,8 +296,13 @@ export function ReviewRatingModal({
       toast.success("Review submitted!");
       setDraftText("");
       setDraftRating(5);
-      hasMoreRef.current = true;
-      await loadPage(1, false);
+      setSelectedTags([]);
+      invalidateReviewCache(entityKey);
+      notifyGoMarketReviewsUpdated();
+      setStarFilter(0);
+      setSearchInput("");
+      setSearchQuery("");
+      await loadPage(1, false, { skipCache: true });
     } catch (err) {
       toast.error(err?.message || "Could not submit review");
     } finally {
@@ -240,109 +310,330 @@ export function ReviewRatingModal({
     }
   };
 
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleHelpful = (id) => {
+    setHelpfulIds(toggleHelpfulId(id));
+  };
+
   if (!open) return null;
 
-  const total = totalReviews || 0;
+  const activeMood = STAR_MOODS[hoverRating || draftRating] || STAR_MOODS[5];
+  const sentiment = getSentimentLabel(avgRating, totalReviews);
+  const positivePct = getPositivePercent(breakdown, totalReviews);
+  const hasActiveFilters = starFilter > 0 || Boolean(searchQuery) || sortBy !== "NEWEST";
 
   const content = (
-    <div className="gmp-modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <style>{MODAL_STYLES}</style>
-      <div className="gmp-modal-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="gmp-modal-header">
-          <div>
-            <h2 style={{ fontSize: 17, fontWeight: 800, margin: 0 }}>Reviews &amp; ratings</h2>
-            <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>{title}</p>
+    <div className="gmr-modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="gmr-modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="gmr-rainbow" />
+        <div className="gmr-modal-header">
+          <div style={{ minWidth: 0 }}>
+            <h2 className="gmr-title" style={{ fontSize: 17 }}>
+              <span>💬</span> Reviews &amp; Ratings
+            </h2>
+            <p className="gmr-subtitle" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {title}
+            </p>
           </div>
-          <button type="button" className="gmp-modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="gmr-modal-close" onClick={onClose} aria-label="Close reviews modal">
             ✕
           </button>
         </div>
 
-        <div className="gmp-modal-body">
-          <div className="gmp-reviews-score">
-            <span className="gmp-reviews-score-num">{Number(avgRating || 0).toFixed(1)}</span>
-            <div>
-              <StarRating value={avgRating} size={18} />
-              <div style={{ fontSize: 12, color: "#64748b", marginTop: 4, fontWeight: 600 }}>
-                {total} review{total !== 1 ? "s" : ""}
+        <div className="gmr-modal-body" ref={bodyRef}>
+          {/* Compact Summary */}
+          <div className="gmr-summary-grid is-compact">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span className="gmr-score-num" style={{ fontSize: 36 }}>
+                  {Number(avgRating || 0).toFixed(1)}
+                </span>
+                <div>
+                  <StarRating value={avgRating} size={16} />
+                  <div className="gmr-score-count">
+                    {totalReviews} review{totalReviews === 1 ? "" : "s"}
+                  </div>
+                </div>
               </div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                <span
+                  className="gmr-sentiment-badge"
+                  style={{ color: sentiment.color, background: sentiment.bg, borderColor: sentiment.border }}
+                >
+                  <span>{sentiment.emoji}</span> {sentiment.text}
+                </span>
+                {totalReviews > 0 && (
+                  <span className="gmr-positive-pill" style={{ marginTop: 0 }}>✨ {positivePct}% Positive</span>
+                )}
+              </div>
+            </div>
+
+            <div className="gmr-bars">
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = breakdown[star] || 0;
+                const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
+                const active = starFilter === star;
+                return (
+                  <button
+                    type="button"
+                    key={star}
+                    className={`gmr-bar-row${active ? " is-active" : ""}`}
+                    onClick={() => setStarFilter((prev) => (prev === star ? 0 : star))}
+                  >
+                    <span className="gmr-bar-star">{star}★</span>
+                    <span className="gmr-bar-track">
+                      <span
+                        className="gmr-bar-fill"
+                        style={{ width: `${pct}%`, background: BAR_COLORS[star], display: "block" }}
+                      />
+                    </span>
+                    <span className="gmr-bar-count">{count}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="gmp-rating-bars" style={{ marginBottom: 16 }}>
-            {[5, 4, 3, 2, 1].map((star) => {
-              const count = breakdown[star] ?? breakdown[String(star)] ?? 0;
-              const pct = total > 0 ? (count / total) * 100 : 0;
-              return (
-                <div className="gmp-rating-bar-row" key={star}>
-                  <span style={{ width: 28 }}>{star}★</span>
-                  <div className="gmp-rating-bar-track">
-                    <div className="gmp-rating-bar-fill" style={{ width: `${pct}%` }} />
-                  </div>
-                  <span style={{ width: 24, textAlign: "right" }}>{count}</span>
-                </div>
-              );
-            })}
-          </div>
+          {/* Composer */}
+          <form className="gmr-composer" onSubmit={handleSubmit}>
+            <div className="gmr-composer-head">
+              <p className="gmr-composer-title">Your rating</p>
+              <span
+                className="gmr-mood-pill"
+                style={{ color: activeMood.color, background: activeMood.bg, borderColor: activeMood.border }}
+              >
+                <span>{activeMood.emoji}</span> {activeMood.label} ({hoverRating || draftRating}/5)
+              </span>
+            </div>
 
-          <form className="gmp-review-form" onSubmit={handleSubmit}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Your rating</div>
-            <div className="gmp-star-pick">
+            <div className="gmr-star-picker" onMouseLeave={() => setHoverRating(0)}>
               {[1, 2, 3, 4, 5].map((s) => (
                 <button
                   key={s}
                   type="button"
-                  className={draftRating >= s ? "on" : ""}
+                  className={`gmr-star-btn${(hoverRating || draftRating) >= s ? " is-on" : ""}`}
+                  onMouseEnter={() => setHoverRating(s)}
                   onClick={() => setDraftRating(s)}
+                  aria-label={`${s} stars`}
                 >
                   ★
                 </button>
               ))}
             </div>
+
+            <div className="gmr-tags">
+              {quickTags.map((tag) => {
+                const selected = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`gmr-tag-btn${selected ? " is-selected" : ""}`}
+                    onClick={() => handleToggleTag(tag)}
+                  >
+                    {selected ? "✓ " : "+ "}{tag}
+                  </button>
+                );
+              })}
+            </div>
+
             <textarea
+              className="gmr-textarea"
+              style={{ minHeight: 76 }}
               placeholder="Share your experience…"
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               maxLength={2000}
             />
-            <button type="submit" className="gmp-btn gmp-btn-primary" style={{ marginTop: 10, width: "100%", justifyContent: "center" }} disabled={submitting}>
-              {submitting ? "Submitting…" : "Submit review"}
-            </button>
+
+            <div className="gmr-composer-foot">
+              <span className={`gmr-char-count${draftText.length > 1800 ? " is-near" : ""}`}>
+                {draftText.length} / 2000
+              </span>
+              <button type="submit" className="gmr-submit-btn" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <span className="gmr-spin" aria-hidden="true" />
+                    Submitting…
+                  </>
+                ) : (
+                  <>✨ Submit Review</>
+                )}
+              </button>
+            </div>
           </form>
 
-          {loading && reviews.length === 0 ? (
-            <div className="gmp-infinite-loader">
-              <span className="gmp-infinite-dots"><span /><span /><span /></span>
-              Loading reviews…
+          {/* Controls */}
+          <div className="gmr-controls">
+            <div className="gmr-controls-row">
+              <div className="gmr-search-wrap">
+                <span className="gmr-search-icon" aria-hidden="true">🔍</span>
+                <input
+                  type="text"
+                  className="gmr-search-input"
+                  placeholder="Search reviews…"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    className="gmr-search-clear"
+                    onClick={() => setSearchInput("")}
+                    aria-label="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <select
+                className="gmr-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort reviews"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
-          ) : reviews.length === 0 ? (
-            <p style={{ textAlign: "center", color: "#94a3b8", padding: "16px 0" }}>No reviews yet. Be the first!</p>
-          ) : (
-            reviews.map((r) => (
-              <article className="gmp-review-item" key={r._id}>
-                <div className="gmp-review-avatar">{(r.userName || "U").charAt(0).toUpperCase()}</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong style={{ fontSize: 14 }}>{r.userName || "Customer"}</strong>
-                    <StarRating value={r.rating} size={12} />
-                    <span style={{ fontSize: 11, color: "#94a3b8" }}>
-                      {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ""}
-                    </span>
+
+            <div className="gmr-star-pills">
+              <button
+                type="button"
+                className={`gmr-pill${starFilter === 0 ? " is-active" : ""}`}
+                onClick={() => setStarFilter(0)}
+              >
+                All
+              </button>
+              {[5, 4, 3, 2, 1].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  className={`gmr-pill${starFilter === star ? " is-active" : ""}`}
+                  onClick={() => setStarFilter((prev) => (prev === star ? 0 : star))}
+                >
+                  {star}★
+                </button>
+              ))}
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="gmr-clear-filters"
+                  onClick={() => {
+                    setStarFilter(0);
+                    setSearchInput("");
+                    setSearchQuery("");
+                    setSortBy("NEWEST");
+                  }}
+                >
+                  ✕ Reset
+                </button>
+              )}
+            </div>
+
+            {(starFilter > 0 || searchQuery) && (
+              <div className="gmr-filter-meta">
+                <span>
+                  {filteredTotal} matching review{filteredTotal === 1 ? "" : "s"}
+                </span>
+                {loading && <span className="gmr-spin is-dark" aria-hidden="true" />}
+              </div>
+            )}
+          </div>
+
+          {/* Review List */}
+          <div className="gmr-list">
+            {loading && reviews.length === 0 ? (
+              [0, 1, 2].map((i) => (
+                <div className="gmr-skel-card" key={i}>
+                  <div className="gmr-skel" style={{ width: 38, height: 38, borderRadius: 10, flexShrink: 0 }} />
+                  <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 7 }}>
+                    <div className="gmr-skel" style={{ width: "42%", height: 13 }} />
+                    <div className="gmr-skel" style={{ width: "90%", height: 11 }} />
+                    <div className="gmr-skel" style={{ width: "65%", height: 11 }} />
                   </div>
-                  <p style={{ fontSize: 13, color: "#475569", marginTop: 6, lineHeight: 1.5 }}>{r.review}</p>
                 </div>
-              </article>
-            ))
-          )}
+              ))
+            ) : reviews.length === 0 ? (
+              <div className="gmr-empty">
+                <div className="gmr-empty-emoji">{starFilter > 0 || searchQuery ? "🔎" : "💬"}</div>
+                <strong style={{ color: "#0f172a", fontSize: 13.5 }}>
+                  {starFilter > 0 || searchQuery ? "No matching reviews" : "No reviews yet"}
+                </strong>
+                <p style={{ margin: "4px 0 0", fontSize: 12.5 }}>
+                  {starFilter > 0 || searchQuery ? "Try adjusting your filters." : "Be the first to leave a review!"}
+                </p>
+              </div>
+            ) : (
+              reviews.map((r) => {
+                const id = String(r._id || "");
+                const text = String(r.review || "");
+                const isLong = text.length > 180;
+                const isExpanded = expandedIds.has(id);
+                const isHelpful = helpfulIds.has(id);
+                const tone = getRatingBadgeTone(r.rating);
+
+                return (
+                  <article className="gmr-item" key={id || r.createdAt} style={{ padding: 12 }}>
+                    <div className="gmr-avatar" style={{ background: getAvatarGradient(r.userName), width: 36, height: 36 }}>
+                      {getInitials(r.userName)}
+                    </div>
+                    <div className="gmr-item-body">
+                      <div className="gmr-item-top">
+                        <div className="gmr-item-user">
+                          <span className="gmr-user-name" style={{ fontSize: 13 }}>{r.userName || "Customer"}</span>
+                          <span
+                            className="gmr-rating-chip"
+                            style={{ background: tone.bg, color: tone.color, borderColor: tone.border }}
+                          >
+                            {Number(r.rating || 0).toFixed(1)} ★
+                          </span>
+                        </div>
+                        <span className="gmr-item-date">{formatRelativeDate(r.createdAt)}</span>
+                      </div>
+                      <p className="gmr-item-text" style={{ fontSize: 13 }}>
+                        {isLong && !isExpanded ? `${text.slice(0, 180)}…` : text}
+                      </p>
+                      {isLong && (
+                        <button type="button" className="gmr-readmore" onClick={() => toggleExpand(id)}>
+                          {isExpanded ? "Show less" : "Read more"}
+                        </button>
+                      )}
+                      <div className="gmr-item-foot">
+                        <button
+                          type="button"
+                          className={`gmr-helpful-btn${isHelpful ? " is-active" : ""}`}
+                          onClick={() => handleHelpful(id)}
+                        >
+                          <span>👍</span> {isHelpful ? "Helpful (1)" : "Helpful"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
 
           {loadingMore && (
-            <div className="gmp-infinite-loader">
-              <span className="gmp-infinite-dots"><span /><span /><span /></span>
+            <div className="gmr-infinite-loader">
+              <span className="gmr-spin is-dark" aria-hidden="true" />
               Loading more…
             </div>
           )}
-          {!hasMore && reviews.length > 0 && (
-            <p style={{ textAlign: "center", fontSize: 12, color: "#94a3b8", paddingTop: 8 }}>All reviews loaded</p>
+          {!hasMore && reviews.length > 0 && !loading && (
+            <p className="gmr-end-note">All {reviews.length} reviews loaded</p>
           )}
           <div ref={sentinelRef} style={{ height: 1 }} aria-hidden="true" />
         </div>
@@ -357,13 +648,13 @@ export function ReviewsRatingButton({ averageRating = 0, totalReviews = 0, onCli
   return (
     <button
       type="button"
-      className={`gmp-btn gmp-btn-outline ${className}`.trim()}
+      className={`gmr-trigger-btn ${className}`.trim()}
       onClick={onClick}
-      style={{ gap: 8 }}
     >
-      <span>💬</span>
+      <span className="gmr-trigger-star">
+        {Number(averageRating || 0).toFixed(1)} ★
+      </span>
       <span>
-        <strong style={{ marginRight: 6 }}>{Number(averageRating || 0).toFixed(1)}★</strong>
         Reviews ({totalReviews || 0})
       </span>
     </button>

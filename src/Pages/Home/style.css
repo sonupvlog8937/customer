@@ -37,7 +37,7 @@
 
 html { scroll-behavior: smooth; }
 
-.home-root { font-size: 13px; color: #374151; overflow-x: clip; }
+.home-root { font-size: 12.5px; color: #374151; overflow-x: clip; }
 .home-root * { font-family: 'Outfit', sans-serif; box-sizing: border-box; }
 .home-root h1, .home-root h2, .home-root h3, .home-root h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
 
@@ -132,39 +132,41 @@ html { scroll-behavior: smooth; }
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   SCROLL REVEAL
-   .scroll-reveal  → pura section smoothly upar aata hai
-   .reveal-stagger → grid ke cards ek ke baad ek aate hain
-   (JS: Home/index.jsx ka useScrollReveal "visible" class lagata hai)
+   SCROLL REVEAL — disabled vertical jump for smooth scrolling
    ═══════════════════════════════════════════════════════════════ */
-.scroll-reveal {
-  opacity: 0;
-  transform: translateY(22px);
-  transition: opacity .75s var(--ease), transform .75s var(--ease);
+.scroll-reveal,
+.scroll-reveal.visible {
+  opacity: 1;
+  transform: none;
 }
-.scroll-reveal.visible { opacity: 1; transform: none; }
 
-.reveal-stagger:not(.visible) > * { opacity: 0; }
-.reveal-stagger.visible > * { animation: cardIn .6s var(--ease) backwards; }
-.reveal-stagger.visible > *:nth-child(1)  { animation-delay: .02s; }
-.reveal-stagger.visible > *:nth-child(2)  { animation-delay: .08s; }
-.reveal-stagger.visible > *:nth-child(3)  { animation-delay: .14s; }
-.reveal-stagger.visible > *:nth-child(4)  { animation-delay: .20s; }
-.reveal-stagger.visible > *:nth-child(5)  { animation-delay: .26s; }
-.reveal-stagger.visible > *:nth-child(6)  { animation-delay: .32s; }
-.reveal-stagger.visible > *:nth-child(7)  { animation-delay: .38s; }
-.reveal-stagger.visible > *:nth-child(8)  { animation-delay: .44s; }
-.reveal-stagger.visible > *:nth-child(9)  { animation-delay: .50s; }
-.reveal-stagger.visible > *:nth-child(10) { animation-delay: .56s; }
-.reveal-stagger.visible > *:nth-child(n+11) { animation-delay: .1s; }
-
-/* Product cards: halka lift + coloured glow */
-.home-root .productItem {
-  transition: transform .35s var(--ease), box-shadow .35s var(--ease);
+.reveal-stagger > *,
+.reveal-stagger.visible > * {
+  opacity: 1;
+  transform: none;
 }
-.home-root .productItem:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 14px 30px var(--glow);
+
+/* Product cards: subtle lift + coloured glow */
+.home-root .pi {
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s var(--ease);
+}
+.home-root .pi:hover {
+  transform: translateY(-3px);
+  border-color: var(--soft2);
+  box-shadow: 0 12px 26px var(--soft2);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRUST / PERKS RIBBON
+   ═══════════════════════════════════════════════════════════════ */
+.perk-pill {
+  background: var(--perk-bg, #fff);
+  border: 1.5px solid var(--perk-border, #eef0f6);
+  transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+}
+.perk-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px var(--perk-border, rgba(15, 23, 42, .08));
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -216,16 +218,16 @@ html { scroll-behavior: smooth; }
   overflow: hidden;
   background: #fff;
   border: 1.5px solid var(--cm, #eee);
-  border-radius: 16px;
-  transition: transform .35s var(--ease), box-shadow .35s var(--ease), border-color .35s;
+  border-radius: 5px;
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease), border-color .3s;
 }
 .cat-tile::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 0%, var(--cs, #f5f5f5), transparent 72%);
-  opacity: .9;
-  transition: opacity .35s;
+  background: radial-gradient(circle at 50% 0%, var(--cs, #f5f5f5), transparent 76%);
+  opacity: .95;
+  transition: opacity .3s;
 }
 .cat-tile > * { position: relative; z-index: 1; }
 .cat-tile .cat-icon {
@@ -233,16 +235,16 @@ html { scroll-behavior: smooth; }
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--cs, #f5f5f5);
-  transition: transform .45s var(--ease), background .35s;
+  background: linear-gradient(135deg, var(--c, #7c3aed), var(--cs, #f5f5f5));
+  transition: transform .35s var(--ease), box-shadow .3s;
 }
 .cat-tile:hover {
-  transform: translateY(-5px);
+  transform: translateY(-3px);
   border-color: var(--c, #ddd);
-  box-shadow: 0 12px 26px var(--cm, rgba(0,0,0,.1));
+  box-shadow: 0 10px 22px var(--cm, rgba(0,0,0,.09));
 }
-.cat-tile:hover .cat-icon { transform: scale(1.12) rotate(-4deg); background: #fff; }
-.cat-tile h3 { color: var(--ink); transition: color .3s; }
+.cat-tile:hover .cat-icon { transform: scale(1.08); box-shadow: 0 4px 12px var(--cm, rgba(0,0,0,.12)); }
+.cat-tile h3 { color: var(--ink); transition: color .25s; }
 .cat-tile:hover h3 { color: var(--c); }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -251,21 +253,26 @@ html { scroll-behavior: smooth; }
 .home-root .section-heading {
   position: relative;
   display: inline-block;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
-  letter-spacing: -.01em;
+  letter-spacing: -.015em;
   color: var(--ink);
+  line-height: 1.25;
 }
-.section-heading::after {
+.home-root .section-heading::after {
   content: '';
   display: block;
-  width: 44px;
+  width: 36px;
   height: 3px;
   border-radius: 3px;
-  margin-top: 5px;
+  margin-top: 4px;
   background: linear-gradient(90deg, var(--a), var(--b));
 }
-.scroll-reveal.visible .section-heading::after { animation: barGrow .9s var(--ease) both; }
+.scroll-reveal.visible .section-heading::after { animation: barGrow .75s var(--ease) both; }
+@keyframes barGrow {
+  from { width: 8px; }
+  to   { width: 36px; }
+}
 
 /* ═══════════════════════════════════════════════════════════════
    BUTTONS

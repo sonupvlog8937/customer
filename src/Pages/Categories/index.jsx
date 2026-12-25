@@ -1,383 +1,211 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaArrowRightLong, FaLayerGroup } from "react-icons/fa6";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  IoSearch,
+  IoClose,
+  IoGridOutline,
+  IoListOutline,
+  IoArrowForward,
+  IoSparkles,
+  IoLayersOutline,
+} from "react-icons/io5";
+import ProductItem from "../../components/ProductItem";
 import { useAppContext } from "../../hooks/useAppContext";
+import { fetchFlashDeals } from "../../store/contentSlice";
 
-/* ─── Category image: uses cat.image if present, else Unsplash keyword fallback ─── */
-const getCatImage = (cat) => {
-  if (cat?.image && cat.image.startsWith("http")) return cat.image;
-  if (cat?.image && cat.image.length > 4) return cat.image;
-  // keyword-based fallback from Unsplash
-  const name = (cat?.name || "shop").toLowerCase();
-  const map = {
-    electronics: "electronics,gadgets",
-    mobile: "smartphone,mobile",
-    phone: "smartphone",
-    laptop: "laptop,computer",
-    fashion: "fashion,clothing",
-    clothes: "clothing,fashion",
-    shirt: "shirt,fashion",
-    shoes: "shoes,sneakers",
-    footwear: "shoes,footwear",
-    beauty: "beauty,cosmetics",
-    skincare: "skincare,beauty",
-    furniture: "furniture,interior",
-    home: "home,interior",
-    kitchen: "kitchen,cookware",
-    sports: "sports,fitness",
-    toys: "toys,children",
-    books: "books,reading",
-    jewellery: "jewelry,gold",
-    jewelry: "jewelry",
-    watches: "watch,luxury",
-    bags: "bag,handbag",
-    grocery: "grocery,food",
-    food: "food,fresh",
-    health: "health,wellness",
-    automotive: "car,automotive",
-  };
-  const keyword = Object.entries(map).find(([k]) => name.includes(k))?.[1] || name;
-  return `https://source.unsplash.com/600x400/?${encodeURIComponent(keyword)}`;
-};
-
-const CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
-
-  .cp-root * { box-sizing: border-box; }
-  .cp-root { font-family: 'DM Sans', sans-serif; }
-
-  /* Hero */
-  .cp-hero {
-    position: relative; overflow: hidden;
-    background: #0a0a0f;
-    border-radius: 20px;
-    padding: 52px 44px;
-    margin-bottom: 40px;
-    min-height: 220px;
-    display: flex; align-items: center;
-  }
-  .cp-hero-bg {
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 70% 50%, rgba(232,54,42,0.18) 0%, transparent 60%),
-                radial-gradient(ellipse at 20% 80%, rgba(99,102,241,0.12) 0%, transparent 50%);
-    pointer-events: none;
-  }
-  .cp-hero-grid {
-    position: absolute; inset: 0;
-    background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
-    background-size: 40px 40px;
-    pointer-events: none;
-  }
-  .cp-hero-content { position: relative; z-index: 2; max-width: 600px; }
-  .cp-hero-tag {
-    display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
-    color: rgba(255,255,255,0.6); font-size: 11px; font-weight: 700;
-    letter-spacing: 0.12em; text-transform: uppercase;
-    padding: 5px 12px; border-radius: 20px; margin-bottom: 16px;
-  }
-  .cp-hero-title {
-    font-family: 'Playfair Display', serif;
-    font-size: clamp(28px, 4vw, 44px); font-weight: 800;
-    color: #fff; line-height: 1.15; margin-bottom: 12px; letter-spacing: -0.02em;
-  }
-  .cp-hero-title span { color: #E8362A; }
-  .cp-hero-sub {
-    font-size: 14px; color: rgba(255,255,255,0.55); line-height: 1.6;
-    margin-bottom: 24px; max-width: 420px;
-  }
-  .cp-hero-btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: #fff; color: #0a0a0f;
-    padding: 10px 22px; border-radius: 40px;
-    font-size: 13px; font-weight: 700;
-    text-decoration: none;
-    transition: all 0.2s ease;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-  }
-  .cp-hero-btn:hover { background: #E8362A; color: #fff; transform: translateY(-2px); box-shadow: 0 8px 28px rgba(232,54,42,0.35); }
-
-  /* Section header */
-  .cp-section-header {
-    display: flex; align-items: baseline; justify-content: space-between;
-    margin-bottom: 24px;
-  }
-  .cp-section-title {
-    font-family: 'Playfair Display', serif;
-    font-size: 22px; font-weight: 800; color: #0a0a0f; letter-spacing: -0.02em;
-  }
-  .cp-section-count {
-    font-size: 12px; font-weight: 600; color: #9ca3af;
-  }
-
-  /* Grid */
-  .cp-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 20px;
-  }
-
-  /* Card */
-  .cp-card {
-    background: #fff;
-    border-radius: 16px;
-    overflow: hidden;
-    border: 1px solid #f0f0f5;
-    transition: box-shadow 0.25s ease, transform 0.25s ease;
-    cursor: pointer;
-    display: flex; flex-direction: column;
-  }
-  .cp-card:hover {
-    box-shadow: 0 12px 40px rgba(0,0,0,0.1);
-    transform: translateY(-4px);
-    border-color: transparent;
-  }
-
-  /* Image */
-  .cp-img-wrap {
-    position: relative; width: 100%; height: 180px; overflow: hidden;
-    background: #f3f4f6;
-  }
-  .cp-img {
-    width: 100%; height: 100%; object-fit: cover;
-    transition: transform 0.5s ease;
-  }
-  .cp-card:hover .cp-img { transform: scale(1.07); }
-  .cp-img-overlay {
-    position: absolute; inset: 0;
-    background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.55) 100%);
-  }
-  .cp-img-badge {
-    position: absolute; top: 12px; right: 12px;
-    background: rgba(255,255,255,0.92);
-    backdrop-filter: blur(6px);
-    color: #0a0a0f; font-size: 11px; font-weight: 700;
-    padding: 4px 10px; border-radius: 20px;
-  }
-  .cp-img-name {
-    position: absolute; bottom: 14px; left: 16px; right: 16px;
-    color: #fff; font-size: 16px; font-weight: 700;
-    font-family: 'Playfair Display', serif;
-    line-height: 1.3; letter-spacing: -0.01em;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.4);
-  }
-
-  /* Card body */
-  .cp-card-body { padding: 16px 18px 18px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
-
-  /* Subcategory pills */
-  .cp-subcats { display: flex; flex-wrap: wrap; gap: 6px; }
-  .cp-subcat-pill {
-    display: inline-block;
-    background: #f7f7fb; color: #374151;
-    font-size: 11.5px; font-weight: 500;
-    padding: 4px 10px; border-radius: 20px;
-    text-decoration: none;
-    border: 1px solid #ececf5;
-    transition: all 0.15s ease;
-    white-space: nowrap;
-  }
-  .cp-subcat-pill:hover { background: #0a0a0f; color: #fff; border-color: #0a0a0f; }
-  .cp-subcat-more {
-    display: inline-block;
-    background: transparent; color: #9ca3af;
-    font-size: 11px; font-weight: 600;
-    padding: 4px 8px; border-radius: 20px;
-    border: 1px dashed #d1d5db;
-  }
-
-  /* Card footer */
-  .cp-card-footer {
-    display: flex; align-items: center; justify-content: space-between;
-    padding-top: 12px;
-    border-top: 1px solid #f3f4f6;
-    margin-top: auto;
-  }
-  .cp-view-link {
-    display: inline-flex; align-items: center; gap: 6px;
-    font-size: 12.5px; font-weight: 700; color: #0a0a0f;
-    text-decoration: none;
-    padding: 6px 14px; border-radius: 20px;
-    background: #f3f4f6;
-    transition: all 0.18s ease;
-  }
-  .cp-view-link:hover { background: #E8362A; color: #fff; }
-
-  /* Empty state */
-  .cp-empty {
-    background: #fff; border-radius: 16px; border: 2px dashed #e5e7eb;
-    padding: 60px 24px; text-align: center;
-  }
-
-  /* Skeleton */
-  @keyframes cp-shimmer { 0%{background-position:-600px 0} 100%{background-position:600px 0} }
-  .cp-skeleton {
-    background: linear-gradient(90deg, #f3f4f6 25%, #e9eaec 50%, #f3f4f6 75%);
-    background-size: 600px 100%;
-    animation: cp-shimmer 1.4s infinite linear;
-    border-radius: 8px;
-  }
-
-  /* Stagger animation */
-  @keyframes cp-fadein { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
-  .cp-card { animation: cp-fadein 0.4s ease both; }
-`;
+const ACCENTS = [
+  { bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" },
+  { bg: "#fdf2f8", color: "#be185d", border: "#fbcfe8" },
+  { bg: "#ecfdf5", color: "#047857", border: "#a7f3d0" },
+  { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" },
+  { bg: "#f5f3ff", color: "#6d28d9", border: "#ddd6fe" },
+  { bg: "#ecfeff", color: "#0e7490", border: "#a5f3fc" },
+];
 
 const CategoriesPage = () => {
-  const { catData } = useAppContext();
-  const categories = useMemo(() => catData || [], [catData]);
-  const [imgErrors, setImgErrors] = useState({});
+  const dispatch = useDispatch();
+  const context = useAppContext();
+  const categories = useMemo(() => context?.catData || [], [context?.catData]);
+  const trending = useSelector((state) => state.content?.flashDeals || []);
 
-  const handleImgError = (id) => setImgErrors(p => ({ ...p, [id]: true }));
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState("grid"); // "grid" | "compact"
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    dispatch(fetchFlashDeals({}));
+  }, [dispatch]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => {
+      if (String(c?.name || "").toLowerCase().includes(q)) return true;
+      const subs = Array.isArray(c?.children) ? c.children : [];
+      return subs.some((s) => String(s?.name || "").toLowerCase().includes(q));
+    });
+  }, [categories, search]);
 
   return (
-    <section className="cp-root" style={{ background: "#f8f8fb", minHeight: "70vh", padding: "32px 0 60px" }}>
-      <style>{CSS}</style>
-
-      <div className="container">
-
-        {/* ── Hero ── */}
-        <div className="cp-hero">
-          <div className="cp-hero-bg" />
-          <div className="cp-hero-grid" />
-          <div className="cp-hero-content">
-            <span className="cp-hero-tag">
-              <FaLayerGroup size={10} /> Explore Collections
-            </span>
-            <h1 className="cp-hero-title">
-              Shop by <span>Categories</span>
-            </h1>
-            <p className="cp-hero-sub">
-              Premium collections, hand-picked essentials, and trending picks —
-              all in one place to help you find what you love, faster.
-            </p>
-            <Link to="/products" className="cp-hero-btn">
-              View All Products <FaArrowRightLong size={12} />
-            </Link>
-          </div>
-        </div>
-
-        {/* ── Section header ── */}
-        <div className="cp-section-header">
-          <h2 className="cp-section-title">All Categories</h2>
-          <span className="cp-section-count">{categories.length} collections</span>
-        </div>
-
-        {/* ── Empty state ── */}
-        {categories.length === 0 && (
-          <div className="cp-empty">
-            <FaLayerGroup style={{ fontSize: 28, color: "#d1d5db", marginBottom: 12 }} />
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: "#374151", marginBottom: 6 }}>
-              Loading categories...
-            </h3>
-            <p style={{ fontSize: 13, color: "#9ca3af" }}>
-              Fetching the latest collection map, please wait.
-            </p>
-            {/* Skeleton cards */}
-            <div className="cp-grid" style={{ marginTop: 32, textAlign: "left" }}>
-              {[1,2,3,4,5,6].map(i => (
-                <div key={i} style={{ background: "#fff", borderRadius: 16, overflow: "hidden", border: "1px solid #f0f0f5" }}>
-                  <div className="cp-skeleton" style={{ height: 180 }} />
-                  <div style={{ padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-                    <div className="cp-skeleton" style={{ height: 14, width: "60%" }} />
-                    <div className="cp-skeleton" style={{ height: 11, width: "80%" }} />
-                    <div className="cp-skeleton" style={{ height: 11, width: "50%" }} />
-                  </div>
-                </div>
-              ))}
+    <section className="zca-page">
+      <style>{CATS_STYLES}</style>
+      <div className="zca-container">
+        <div className="zca-hero">
+          <div className="zca-rainbow" />
+          <div className="zca-hero-body">
+            <div>
+              <span className="zca-eyebrow"><IoSparkles size={12} /> Full Directory</span>
+              <h1>Explore All <span>Categories</span></h1>
+              <p>Jump straight into fashion, electronics, home essentials, beauty & more.</p>
+            </div>
+            <div className="zca-count-pill">
+              <IoLayersOutline size={16} />
+              <strong>{categories.length}</strong> Categories
             </div>
           </div>
-        )}
+          <div className="zca-toolbar">
+            <div className="zca-sw">
+              <IoSearch className="zca-si" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search category or subcategory..."
+              />
+              {search && (
+                <button type="button" onClick={() => setSearch("")} aria-label="Clear">
+                  <IoClose size={14} />
+                </button>
+              )}
+            </div>
+            <div className="zca-views">
+              <button type="button" className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} aria-label="Grid view">
+                <IoGridOutline size={16} />
+              </button>
+              <button type="button" className={view === "compact" ? "active" : ""} onClick={() => setView("compact")} aria-label="Directory view">
+                <IoListOutline size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
 
-        {/* ── Category grid ── */}
-        {categories.length > 0 && (
-          <div className="cp-grid">
-            {categories.map((cat, idx) => {
-              const imgSrc = imgErrors[cat?._id] ? null : getCatImage(cat);
-              const subcats = cat?.children || [];
-              const visibleSubs = subcats.slice(0, 5);
-              const extraCount = subcats.length - 5;
-
+        {filtered.length === 0 ? (
+          <div className="zca-empty">
+            <p>No categories matched "{search}".</p>
+            <button type="button" onClick={() => setSearch("")}>Show All Categories</button>
+          </div>
+        ) : (
+          <div className={`zca-grid ${view === "compact" ? "is-compact" : ""}`}>
+            {filtered.map((cat, idx) => {
+              const acc = ACCENTS[idx % ACCENTS.length];
+              const subs = Array.isArray(cat?.children) ? cat.children : [];
+              const img = cat?.images?.[0] || cat?.image || "";
               return (
-                <article
-                  key={cat?._id}
-                  className="cp-card"
-                  style={{ animationDelay: `${idx * 0.06}s` }}
+                <div
+                  key={cat._id || idx}
+                  className="zca-card"
+                  style={{ "--ca-bg": acc.bg, "--ca-ink": acc.color, "--ca-br": acc.border }}
                 >
-                  {/* Image */}
-                  <div className="cp-img-wrap">
-                    {imgSrc ? (
-                      <img
-                        src={imgSrc}
-                        alt={cat?.name}
-                        className="cp-img"
-                        onError={() => handleImgError(cat?._id)}
-                      />
-                    ) : (
-                      <div style={{
-                        width: "100%", height: "100%",
-                        background: `hsl(${(idx * 47) % 360},20%,92%)`,
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                      }}>
-                        <FaLayerGroup style={{ fontSize: 36, color: `hsl(${(idx * 47) % 360},30%,60%)` }} />
-                      </div>
-                    )}
-                    <div className="cp-img-overlay" />
-                    <span className="cp-img-badge">
-                      {subcats.length > 0 ? `${subcats.length} Sub` : "New"}
-                    </span>
-                    <span className="cp-img-name">{cat?.name}</span>
-                  </div>
-
-                  {/* Body */}
-                  <div className="cp-card-body">
-
-                    {/* Subcategory pills */}
-                    {subcats.length > 0 ? (
-                      <div className="cp-subcats">
-                        {visibleSubs.map(sub => (
-                          <Link
-                            key={sub?._id}
-                            to={`/products?subCatId=${sub?._id}`}
-                            className="cp-subcat-pill"
-                          >
-                            {sub?.name}
-                          </Link>
-                        ))}
-                        {extraCount > 0 && (
-                          <span className="cp-subcat-more">+{extraCount} more</span>
-                        )}
-                      </div>
-                    ) : (
-                      <p style={{ fontSize: 12, color: "#9ca3af", margin: 0 }}>
-                        No subcategories yet
-                      </p>
-                    )}
-
-                    {/* Footer */}
-                    <div className="cp-card-footer">
-                      <Link
-                        to={`/products?catId=${cat?._id}`}
-                        className="cp-view-link"
-                      >
-                        Shop {cat?.name} <FaArrowRightLong size={11} />
-                      </Link>
-                      <span style={{ fontSize: 11, color: "#9ca3af", fontWeight: 600 }}>
-                        {subcats.length} subcategories
-                      </span>
+                  <Link to={`/products?catId=${cat._id}`} className="zca-card-head">
+                    <div className="zca-img-wrap">
+                      {img ? (
+                        <img src={img} alt={cat.name} loading="lazy" />
+                      ) : (
+                        <span className="zca-img-ph">{String(cat.name || "C").charAt(0)}</span>
+                      )}
                     </div>
+                    <div className="zca-meta">
+                      <h2>{cat.name}</h2>
+                      <span>{subs.length > 0 ? `${subs.length} subcategories` : "Explore products"}</span>
+                    </div>
+                    <IoArrowForward className="zca-arr" />
+                  </Link>
 
-                  </div>
-                </article>
+                  {subs.length > 0 && (
+                    <div className="zca-subs">
+                      {subs.slice(0, view === "compact" ? 10 : 6).map((sub) => (
+                        <Link
+                          key={sub._id}
+                          to={`/products?subCatId=${sub._id}`}
+                          className="zca-sub-pill"
+                        >
+                          {sub.name}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
         )}
 
+        {/* Trending products using exact Home ProductItem */}
+        {trending.length > 0 && (
+          <div className="zca-trending">
+            <div className="zca-tr-head">
+              <h2>Trending Across Categories</h2>
+              <Link to="/products">View All <IoArrowForward size={13} /></Link>
+            </div>
+            <div className="zca-prod-grid">
+              {trending.slice(0, 5).map((item) => (
+                <ProductItem key={item._id} item={item} />
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
 };
+
+const CATS_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+  .zca-page { min-height: calc(100vh - 80px); padding: 24px 0 60px; font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.08), transparent 36%), radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.09), transparent 36%), #f8f7fc; }
+  .zca-page * { box-sizing: border-box; font-family: inherit; }
+  .zca-container { max-width: 1260px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 22px; }
+  .zca-hero { background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 12px 32px rgba(79, 70, 229, 0.08); }
+  .zca-rainbow { height: 4px; background: linear-gradient(90deg, #10b981, #06b6d4, #6366f1, #ec4899, #ff6b2b); }
+  .zca-hero-body { padding: 24px 26px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .zca-eyebrow { display: inline-flex; align-items: center; gap: 4px; padding: 3.5px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #047857; background: #ecfdf5; margin-bottom: 8px; }
+  .zca-hero-body h1 { margin: 0 0 4px; font-size: clamp(1.55rem, 3vw, 2.2rem); font-weight: 800; color: #0f172a; }
+  .zca-hero-body h1 span { background: linear-gradient(90deg, #10b981, #6366f1, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .zca-hero-body p { margin: 0; font-size: 0.9rem; color: #64748b; }
+  .zca-count-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 6px; background: #eef2ff; color: #4338ca; font-size: 13px; font-weight: 700; }
+  .zca-toolbar { padding: 12px 26px 16px; border-top: 1px solid #f1f5f9; background: #fafafe; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .zca-sw { position: relative; flex: 1; min-width: 220px; max-width: 440px; }
+  .zca-si { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+  .zca-sw input { width: 100%; height: 40px; padding: 0 36px; border-radius: 6px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 13px; outline: none; }
+  .zca-sw input:focus { border-color: #10b981; }
+  .zca-sw button { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: none; background: #f1f5f9; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zca-views { display: flex; gap: 4px; background: #f1f5f9; padding: 3px; border-radius: 6px; }
+  .zca-views button { width: 32px; height: 32px; border: none; border-radius: 5px; background: transparent; color: #64748b; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .zca-views button.active { background: #fff; color: #0f172a; box-shadow: 0 2px 6px rgba(15,23,42,0.08); }
+  .zca-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .zca-grid.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zca-card { background: #fff; border-radius: 6px; padding: 16px; border: 1px solid rgba(15, 23, 42, 0.06); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); display: flex; flex-direction: column; gap: 12px; transition: transform 0.2s ease, border-color 0.2s ease; }
+  .zca-card:hover { transform: translateY(-3px); border-color: var(--ca-br); }
+  .zca-card-head { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+  .zca-img-wrap { width: 58px; height: 58px; border-radius: 6px; overflow: hidden; background: var(--ca-bg); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .zca-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+  .zca-img-ph { font-size: 1.4rem; font-weight: 800; color: var(--ca-ink); }
+  .zca-meta { flex: 1; min-width: 0; }
+  .zca-meta h2 { margin: 0; font-size: 1rem; font-weight: 800; color: #0f172a; }
+  .zca-meta span { font-size: 11.5px; color: #64748b; font-weight: 600; }
+  .zca-arr { color: var(--ca-ink); flex-shrink: 0; }
+  .zca-subs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .zca-sub-pill { padding: 4px 10px; border-radius: 999px; background: var(--ca-bg); color: var(--ca-ink); font-size: 11.5px; font-weight: 700; text-decoration: none; transition: filter 0.15s ease; }
+  .zca-sub-pill:hover { filter: brightness(0.95); }
+  .zca-trending { display: flex; flex-direction: column; gap: 12px; }
+  .zca-tr-head { display: flex; align-items: center; justify-content: space-between; }
+  .zca-tr-head h2 { margin: 0; font-size: 1.15rem; font-weight: 800; color: #0f172a; }
+  .zca-tr-head a { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; color: #4f46e5; text-decoration: none; }
+  .zca-prod-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .zca-empty { background: #fff; border-radius: 6px; padding: 40px; text-align: center; color: #64748b; }
+  .zca-empty button { margin-top: 8px; padding: 8px 16px; border: none; border-radius: 5px; background: #10b981; color: #fff; font-weight: 700; cursor: pointer; }
+  @media (max-width: 1180px) { .zca-prod-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .zca-grid, .zca-grid.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zca-prod-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .zca-grid, .zca-grid.is-compact { grid-template-columns: 1fr; } .zca-prod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+`;
 
 export default CategoriesPage;

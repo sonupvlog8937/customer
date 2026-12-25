@@ -11,7 +11,7 @@ const BannerLoading = () => {
     <div className="homeSlider pb-2 pt-3 lg:pb-5 lg:pt-5 w-full">
       <div className="container">
         <div 
-          className="relative w-full rounded-xl lg:rounded-2xl overflow-hidden bg-gradient-to-br from-gray-100 via-gray-200 to-gray-100"
+          className="relative w-full rounded-[6px] lg:rounded-[6px] overflow-hidden bg-gradient-to-br from-gray-100 via-gray-200 to-gray-100"
           style={{ 
             height: '180px',
             animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
@@ -40,7 +40,7 @@ const BannerLoading = () => {
           {/* Decorative Elements */}
           <div className="absolute top-4 left-4 w-32 h-4 bg-white/20 rounded-full" />
           <div className="absolute bottom-4 left-4 w-24 h-3 bg-white/20 rounded-full" />
-          <div className="absolute top-4 right-4 w-20 h-6 bg-white/30 rounded-lg" />
+          <div className="absolute top-4 right-4 w-20 h-6 bg-white/30 rounded-[5px]" />
         </div>
 
         {/* Animation Styles */}
