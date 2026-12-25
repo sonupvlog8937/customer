@@ -63,7 +63,7 @@ import {
 // import Settings from "./Pages/Settings";
 
 /* ─────────────────────────────────────────
-   GLOBAL BACK BUTTON
+   GLOBAL BACK BUTTON button
 ───────────────────────────────────────── */
 const GlobalBackButton = () => {
   const navigate = useNavigate();
