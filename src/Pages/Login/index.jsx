@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAppContext } from "../../hooks/useAppContext";
 import { postData } from "../../utils/api";
+import { hasStoredSession, saveAuthSession } from "../../utils/authStorage";
 import CircularProgress from "@mui/material/CircularProgress";
 import {
   IoCallOutline,
@@ -75,13 +76,12 @@ const Login = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    const token = localStorage.getItem("accessToken");
-    if (token && token !== "undefined" && token !== "null") {
+    if (!context.authChecking && (context.isLogin || hasStoredSession())) {
       navigate(redirectTo || "/", { replace: true });
     }
     return () => context.setGlobalLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigate, redirectTo]);
+  }, [navigate, redirectTo, context.authChecking, context.isLogin]);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -95,8 +95,21 @@ const Login = () => {
   };
 
   const persistAuthAndRedirect = (res, message = "Welcome back!") => {
-    localStorage.setItem("accessToken", res?.data?.accesstoken);
-    localStorage.setItem("refreshToken", res?.data?.refreshToken);
+    const accessToken = res?.data?.accesstoken || res?.data?.accessToken;
+    const refreshToken = res?.data?.refreshToken;
+    const user = res?.data?.user;
+    const expiresAt = res?.data?.expiresAt;
+
+    const saved = saveAuthSession({ accessToken, refreshToken, user, expiresAt });
+    if (!saved) {
+      context.alertBox("error", "Login session could not be saved. Please try again.");
+      triggerShake();
+      return;
+    }
+
+    if (user && user._id) {
+      context.setUserData(user);
+    }
     context.setIsLogin(true);
     context.alertBox("success", message);
     setOtp("");

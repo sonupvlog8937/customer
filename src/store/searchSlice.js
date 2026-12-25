@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { fetchDataFromApi, postData, deleteData } from "../utils/api";
+import { getAccessToken } from "../utils/authStorage";
 
 let suggestionsAbortController = null;
 let searchAbortController = null;
@@ -105,7 +106,7 @@ export const fetchRecentSearches = createAsyncThunk(
   "search/fetchRecentSearches",
   async (_, { rejectWithValue }) => {
     try {
-      const token = localStorage.getItem("accessToken");
+      const token = getAccessToken();
       if (!token) return { recentSearches: [] };
       return await fetchDataFromApi("/api/search/recent");
     } catch (error) {

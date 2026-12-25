@@ -16,6 +16,7 @@ import {
   isValidEmail,
 } from "../../components/Auth/AuthShared";
 import { postData } from "../../utils/api";
+import { saveAuthSession } from "../../utils/authStorage";
 import { useAppContext } from "../../hooks/useAppContext";
 
 const Verify = () => {
@@ -94,12 +95,24 @@ const Verify = () => {
           otp: otp.trim(),
         });
         if (res?.error === false) {
-          localStorage.setItem("accessToken", res?.data?.accesstoken);
-          localStorage.setItem("refreshToken", res?.data?.refreshToken);
+          const accessToken = res?.data?.accesstoken || res?.data?.accessToken;
+          const refreshToken = res?.data?.refreshToken;
+          const user = res?.data?.user;
+          const expiresAt = res?.data?.expiresAt;
+          const saved = saveAuthSession({ accessToken, refreshToken, user, expiresAt });
           localStorage.removeItem("userEmail");
-          context?.setIsLogin?.(true);
-          context?.alertBox?.("success", res?.message || "Email verified! Welcome to ZeeDaddy.");
-          navigate("/");
+
+          if (saved) {
+            if (user && user._id) {
+              context?.setUserData?.(user);
+            }
+            context?.setIsLogin?.(true);
+            context?.alertBox?.("success", res?.message || "Email verified! Welcome to ZeeDaddy.");
+            navigate("/");
+          } else {
+            context?.alertBox?.("success", res?.message || "Email verified! Please login to continue.");
+            navigate("/login");
+          }
         } else {
           context?.alertBox?.("error", res?.message || "Invalid or expired OTP");
           triggerShake();

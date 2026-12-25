@@ -1,5 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef, lazy, Suspense } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { clearContentAuthState } from "../../store/contentSlice";
+import { clearAuthSession, getRefreshToken } from "../../utils/authStorage";
 import Search from "../Search";
 import SearchModal from "../SearchModal";
 import Badge from "@mui/material/Badge";
@@ -1136,6 +1138,7 @@ const GooglePlayIcon = ({ size = 20 }) => (
 ───────────────────────────────────────── */
 const QuickMenu = ({ onClose, notifCount }) => {
   const nav = useNavigate();
+  const dispatch = useDispatch();
   const context = useAppContext();
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef(null);
@@ -1491,6 +1494,7 @@ const Header = () => {
   });
   const searchInputRef = useRef(null);
 
+  const dispatch = useDispatch();
   const context = useAppContext();
   const location = useLocation();
   const navigate = useNavigate();
@@ -1553,19 +1557,18 @@ const Header = () => {
 
   const logout = useCallback(async () => {
     setAnchorEl(null);
-    const token = localStorage.getItem("accessToken");
+    const refreshToken = getRefreshToken();
     try {
-      await fetchDataFromApi(`/api/user/logout?token=${encodeURIComponent(token || "")}`, {
-        withCredentials: true,
+      const qs = refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : "";
+      await fetchDataFromApi(`/api/user/logout${qs}`, {
         forceRefresh: true,
       });
     } catch {
       // Proceed with local sign-out even if the server token is already expired
     } finally {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("refreshToken");
-      localStorage.removeItem("userEmail");
+      clearAuthSession();
       clearApiCache();
+      dispatch(clearContentAuthState());
       context.setIsLogin(false);
       context.setUserData(null);
       context?.setCartData([]);
@@ -1573,7 +1576,7 @@ const Header = () => {
       context?.alertBox?.("success", "Logged out successfully");
       navigate("/");
     }
-  }, [context, navigate]);
+  }, [context, dispatch, navigate]);
 
   return (
     <>
@@ -1747,7 +1750,16 @@ const Header = () => {
                       </span>
                       <span className="zd-account-meta">
                         <span className="zd-account-name">{context?.userData?.name || "Account"}</span>
-                        <span className="zd-account-email">{context?.userData?.email || ""}</span>
+                        <span className="zd-account-email">
+                          {(() => {
+                            const rawEmail = String(context?.userData?.email || "").trim();
+                            if (rawEmail && !/^phone_\d+@zeedaddy\.in$/i.test(rawEmail)) {
+                              return rawEmail;
+                            }
+                            const digits = String(context?.userData?.mobile || "").replace(/\D/g, "").slice(-10);
+                            return digits.length === 10 ? `+91 ${digits}` : "";
+                          })()}
+                        </span>
                       </span>
                       <LiaAngleDownSolid className="zd-account-chev" />
                     </button>

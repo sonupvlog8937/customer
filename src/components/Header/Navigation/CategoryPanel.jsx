@@ -14,7 +14,8 @@ import {
   FiShoppingBag,
 } from "react-icons/fi";
 import { useAppContext } from "../../../hooks/useAppContext";
-import { clearApiCache } from "../../../utils/api";
+import { clearApiCache, fetchDataFromApi } from "../../../utils/api";
+import { clearAuthSession, getRefreshToken } from "../../../utils/authStorage";
 import { Link, useNavigate } from "react-router-dom";
 
 const RECENT_CATS_KEY = "zd_recent_categories_v1";
@@ -493,21 +494,28 @@ const CategoryPanel = (props) => {
     [closePanel],
   );
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
     if (loggingOut) return;
     setLoggingOut(true);
-    setTimeout(() => {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("refreshToken");
+    const refreshToken = getRefreshToken();
+    try {
+      const qs = refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : "";
+      await fetchDataFromApi(`/api/user/logout${qs}`, {
+        forceRefresh: true,
+      });
+    } catch {
+      // Continue local logout even if server token is already expired
+    } finally {
+      clearAuthSession();
       clearApiCache?.();
       context.setIsLogin(false);
-      context.setUserData({});
+      context.setUserData(null);
       context.setCartData([]);
       context.setMyListData([]);
       setLoggingOut(false);
       closePanel();
       navigate("/login");
-    }, 260);
+    }
   }, [loggingOut, context, navigate, closePanel]);
 
   const toggleExpand = (id) => {

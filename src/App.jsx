@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { IoArrowBack } from "react-icons/io5";
 import "./App.css";
@@ -37,16 +37,22 @@ import FAQ from "./Pages/FAQ";
 
 import { useDispatch, useSelector } from "react-redux";
 import {
+  bootstrapAuth,
+  clearAuthState,
   fetchCartItems,
   fetchCategories,
   fetchMyListData,
   fetchUserDetails,
   setAddressMode,
-  setAuthChecking,
   setIsLogin,
   setWindowWidth,
 } from "./store/appSlice";
-import { fetchActiveCoupons, fetchNotifications } from "./store/contentSlice";
+import {
+  clearContentAuthState,
+  fetchActiveCoupons,
+  fetchNotifications,
+} from "./store/contentSlice";
+import { getAccessToken, hasStoredSession } from "./utils/authStorage";
 import GlobalLoader from "./components/GlobalLoader";
 import NotificationSettings from "./Pages/NotificationSettings";
 import ScrollToTop from "./components/ScrollToTop";
@@ -170,25 +176,72 @@ const AppContent = () => {
 function App() {
   const dispatch = useDispatch();
   const isLogin  = useSelector((state) => state.app.isLogin);
+  const userData = useSelector((state) => state.app.userData);
+  const prevIsLoginRef = useRef(isLogin);
+  const userDataRef = useRef(userData);
+  const isLoginRef = useRef(isLogin);
 
   useEffect(() => {
-    localStorage.removeItem("userEmail");
-    const token = localStorage.getItem("accessToken");
-    const hasValidToken = Boolean(token && token !== "undefined" && token !== "null");
-    if (hasValidToken) {
-      dispatch(setIsLogin(true));
+    userDataRef.current = userData;
+    isLoginRef.current = isLogin;
+  }, [userData, isLogin]);
+
+  // Bootstrap 30-day session once on app mount
+  useEffect(() => {
+    dispatch(bootstrapAuth()).then((result) => {
+      if (result?.payload?.authenticated && !result?.payload?.offline) {
+        dispatch(fetchNotifications({}));
+      }
+    });
+  }, [dispatch]);
+
+  // Hydrate fresh user data when transitioning from logged-out to logged-in
+  useEffect(() => {
+    const wasLoggedIn = prevIsLoginRef.current;
+    prevIsLoginRef.current = isLogin;
+    if (!wasLoggedIn && isLogin) {
+      dispatch(fetchUserDetails());
       dispatch(fetchCartItems());
       dispatch(fetchMyListData());
-      dispatch(fetchUserDetails());
-      dispatch(fetchNotifications({}));
-    } else {
-      if (token === "undefined" || token === "null") {
-        localStorage.removeItem("accessToken");
-      }
-      dispatch(setIsLogin(false));
-      dispatch(setAuthChecking(false));
+      dispatch(fetchNotifications({ force: true }));
     }
   }, [dispatch, isLogin]);
+
+  // Sync auth expiration, multi-tab login/logout, and reconnect recovery
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      dispatch(clearAuthState());
+      dispatch(clearContentAuthState());
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === "accessToken" || event.key === "refreshToken" || event.key === null) {
+        const loggedInNow = hasStoredSession();
+        if (!loggedInNow && !getAccessToken()) {
+          dispatch(clearAuthState());
+          dispatch(clearContentAuthState());
+        } else if (loggedInNow && !isLoginRef.current) {
+          dispatch(setIsLogin(true));
+          dispatch(bootstrapAuth());
+        }
+      }
+    };
+
+    const handleOnline = () => {
+      if (isLoginRef.current && !userDataRef.current) {
+        dispatch(fetchUserDetails());
+      }
+    };
+
+    window.addEventListener("zd:auth-expired", handleAuthExpired);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("zd:auth-expired", handleAuthExpired);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     dispatch(fetchCategories());

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAppContext } from "../../hooks/useAppContext";
 import { postData } from "../../utils/api";
+import { hasStoredSession, saveAuthSession } from "../../utils/authStorage";
 import CircularProgress from "@mui/material/CircularProgress";
 import {
   IoCallOutline,
@@ -54,8 +55,8 @@ const Register = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (localStorage.getItem("accessToken")) navigate("/");
-  }, [navigate]);
+    if (!context.authChecking && (context.isLogin || hasStoredSession())) navigate("/");
+  }, [navigate, context.authChecking, context.isLogin]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -86,8 +87,21 @@ const Register = () => {
   };
 
   const finishRegistration = (res) => {
-    localStorage.setItem("accessToken", res?.data?.accesstoken);
-    localStorage.setItem("refreshToken", res?.data?.refreshToken);
+    const accessToken = res?.data?.accesstoken || res?.data?.accessToken;
+    const refreshToken = res?.data?.refreshToken;
+    const user = res?.data?.user;
+    const expiresAt = res?.data?.expiresAt;
+
+    const saved = saveAuthSession({ accessToken, refreshToken, user, expiresAt });
+    if (!saved) {
+      context.alertBox("error", "Account created, please sign in to continue.");
+      navigate("/login");
+      return;
+    }
+
+    if (user && user._id) {
+      context.setUserData(user);
+    }
     context.setIsLogin(true);
     context.alertBox("success", `Welcome ${name.trim()}! Account created.`);
     setTimeout(() => navigate("/"), 700);

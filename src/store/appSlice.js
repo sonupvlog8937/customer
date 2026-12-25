@@ -1,21 +1,25 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import toast from "react-hot-toast";
-import { fetchDataFromApi, postData } from "../utils/api";
-
-const hasStoredAccessToken = () => {
-  if (typeof window === "undefined") return false;
-  try {
-    const token = localStorage.getItem("accessToken");
-    return Boolean(token && token !== "undefined" && token !== "null");
-  } catch {
-    return false;
-  }
-};
+import {
+  clearApiCache,
+  fetchDataFromApi,
+  postData,
+  refreshAccessToken,
+} from "../utils/api";
+import {
+  clearAuthSession,
+  getAccessToken,
+  getStoredUser,
+  hasRecoverableSession,
+  hasStoredSession,
+  isTokenExpired,
+  saveStoredUser,
+} from "../utils/authStorage";
 
 const initialState = {
   openProductDetailsModal: { open: false, item: {} },
-  isLogin: hasStoredAccessToken(),
-  userData: null,
+  isLogin: hasStoredSession(),
+  userData: getStoredUser(),
   catData: [],
   cartData: [],
   myListData: [],
@@ -31,7 +35,7 @@ const initialState = {
   globalLoading: false,
   loadingMode: "public", // "public" | "private"
   loadingMessage: "",
-  authChecking: hasStoredAccessToken(),
+  authChecking: hasRecoverableSession(),
 };
 
 export const fetchCategories = createAsyncThunk("app/fetchCategories", async () => {
@@ -39,17 +43,67 @@ export const fetchCategories = createAsyncThunk("app/fetchCategories", async () 
   return res?.error === false ? res?.data : [];
 });
 
-export const fetchUserDetails = createAsyncThunk("app/fetchUserDetails", async (_, { dispatch }) => {
-  const res = await fetchDataFromApi(`/api/user/user-details`);
-  if (res?.response?.data?.error === true && res?.response?.data?.message === "You have not login") {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    dispatch(alertBox({ type: "error", msg: "Your session is closed please login again" }));
-    dispatch(setIsLogin(false));
-    return null;
+export const fetchUserDetails = createAsyncThunk(
+  "app/fetchUserDetails",
+  async (_, { dispatch, getState }) => {
+    const res = await fetchDataFromApi("/api/user/user-details", { forceRefresh: true });
+    if (res?.error === false && res?.data?._id) {
+      return saveStoredUser(res.data) || res.data;
+    }
+    if (res?.status === 401 || res?.status === 403) {
+      clearAuthSession();
+      clearApiCache();
+      dispatch(clearAuthState());
+      dispatch(
+        alertBox({
+          type: "error",
+          msg: "Your session has expired. Please login again.",
+        })
+      );
+      return null;
+    }
+    // Preserve cached/existing user details during transient network or server errors
+    return getState()?.app?.userData || getStoredUser();
   }
-  return res?.data ?? null;
-});
+);
+
+export const bootstrapAuth = createAsyncThunk(
+  "app/bootstrapAuth",
+  async (_, { dispatch }) => {
+    if (!hasRecoverableSession()) {
+      dispatch(clearAuthState());
+      return { authenticated: false };
+    }
+
+    let accessToken = getAccessToken();
+    if (!accessToken || isTokenExpired(accessToken, 5 * 60 * 1000)) {
+      const refreshRes = await refreshAccessToken();
+      if (!refreshRes?.ok) {
+        if (refreshRes?.unauthorized) {
+          dispatch(clearAuthState());
+          return { authenticated: false };
+        }
+        // Network/server temporarily unreachable: preserve local session & cached user
+        const stillHasSession = hasStoredSession();
+        dispatch(setIsLogin(stillHasSession));
+        dispatch(setAuthChecking(false));
+        return { authenticated: stillHasSession, offline: true };
+      }
+      accessToken = refreshRes.accessToken;
+    }
+
+    if (accessToken) {
+      dispatch(setIsLogin(true));
+      await dispatch(fetchUserDetails());
+      dispatch(fetchCartItems());
+      dispatch(fetchMyListData());
+      return { authenticated: true };
+    }
+
+    dispatch(clearAuthState());
+    return { authenticated: false };
+  }
+);
 
 export const fetchCartItems = createAsyncThunk("app/fetchCartItems", async () => {
   const res = await fetchDataFromApi(`/api/cart/get`);
@@ -123,6 +177,16 @@ const appSlice = createSlice({
     },
     setUserData: (state, action) => {
       state.userData = action.payload;
+      if (action.payload && action.payload._id) {
+        saveStoredUser(action.payload);
+      }
+    },
+    clearAuthState: (state) => {
+      state.isLogin = false;
+      state.userData = null;
+      state.cartData = [];
+      state.myListData = [];
+      state.authChecking = false;
     },
     setCatData: (state, action) => {
       state.catData = action.payload;
@@ -183,6 +247,15 @@ const appSlice = createSlice({
       .addCase(fetchCategories.fulfilled, (state, action) => {
         state.catData = action.payload;
       })
+      .addCase(bootstrapAuth.pending, (state) => {
+        state.authChecking = true;
+      })
+      .addCase(bootstrapAuth.fulfilled, (state) => {
+        state.authChecking = false;
+      })
+      .addCase(bootstrapAuth.rejected, (state) => {
+        state.authChecking = false;
+      })
       .addCase(fetchUserDetails.pending, (state) => {
         state.authChecking = true;
       })
@@ -208,6 +281,7 @@ export const {
   setOpenAddressPanel,
   setIsLogin,
   setUserData,
+  clearAuthState,
   setCatData,
   setCartData,
   setMyListData,

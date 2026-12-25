@@ -15,6 +15,7 @@ import { IoMdEye, IoMdEyeOff } from "react-icons/io";
 import AccountSidebar from "../../components/AccountSidebar";
 import { useAppContext } from "../../hooks/useAppContext";
 import { clearApiCache, deleteData, editData, postData } from "../../utils/api";
+import { clearAuthSession } from "../../utils/authStorage";
 
 const PHONE_EMAIL_RE = /^phone_\d+@zeedaddy\.in$/i;
 
@@ -61,12 +62,12 @@ const MyAccount = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (!localStorage.getItem("accessToken")) {
+    if (!context?.authChecking && !context?.isLogin) {
       navigate("/login");
     }
     return () => context?.setGlobalLoading?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [context?.isLogin, navigate]);
+  }, [context?.authChecking, context?.isLogin, navigate]);
 
   useEffect(() => {
     const u = context?.userData;
@@ -178,9 +179,7 @@ const MyAccount = () => {
         confirmText: deleteForm.confirmText.trim(),
       });
       if (res?.error === false || res?.success === true || res?.data?.success === true) {
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
-        localStorage.removeItem("userEmail");
+        clearAuthSession();
         clearApiCache();
         context?.setIsLogin?.(false);
         context?.setUserData?.(null);

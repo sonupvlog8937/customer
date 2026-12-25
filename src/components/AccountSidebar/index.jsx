@@ -24,6 +24,7 @@ import {
 } from "react-icons/io5";
 import { useAppContext } from "../../hooks/useAppContext";
 import { clearApiCache, fetchDataFromApi, uploadImage } from "../../utils/api";
+import { clearAuthSession, getRefreshToken } from "../../utils/authStorage";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -490,18 +491,16 @@ const AccountSidebar = () => {
     setConfirmLogout(false);
     setLoggingOut(true);
 
-    const token = localStorage.getItem("accessToken");
+    const refreshToken = getRefreshToken();
     try {
-      await fetchDataFromApi(`/api/user/logout?token=${encodeURIComponent(token || "")}`, {
-        withCredentials: true,
+      const qs = refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : "";
+      await fetchDataFromApi(`/api/user/logout${qs}`, {
         forceRefresh: true,
       });
     } catch {
       // Continue local logout even if token expired
     } finally {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("refreshToken");
-      localStorage.removeItem("userEmail");
+      clearAuthSession();
       clearApiCache();
       context?.setIsLogin?.(false);
       context?.setUserData?.(null);
