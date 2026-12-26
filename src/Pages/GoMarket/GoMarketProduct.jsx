@@ -8,7 +8,6 @@ import { addToCart, fetchMyListData } from "../../store/appSlice";
 import { Breadcrumb, STYLES, StarRating, img } from "./shared";
 import { getOutletBaseMinutes, getOutletDistanceEta } from "../../utils/geoCoords";
 import ProductReviewsSection from "./ProductReviewsSection";
-import { useInfiniteScroll } from "./hooks/useInfiniteScroll";
 import InfiniteScrollFooter from "./InfiniteScrollFooter";
 import GoMarketProductOptions, {
   allOptionsSelected,
@@ -67,12 +66,18 @@ const GoMarketProduct = () => {
 
   const [related, setRelated] = useState([]);
   const [relatedPage, setRelatedPage] = useState(1);
+  const [relatedTotalPages, setRelatedTotalPages] = useState(1);
   const [totalRelatedCount, setTotalRelatedCount] = useState(0);
   const [loadingRelated, setLoadingRelated] = useState(false);
   const [relatedError, setRelatedError] = useState(false);
 
   const productOptionsRef = useRef(null);
   const cacheKey = `${kind}:${id}`;
+  const activeCacheKeyRef = useRef(cacheKey);
+
+  useEffect(() => {
+    activeCacheKeyRef.current = cacheKey;
+  }, [cacheKey]);
 
   // Scroll to top when navigating between products
   useEffect(() => {
@@ -93,11 +98,17 @@ const GoMarketProduct = () => {
     setData(res);
     setShopData(isRest ? (res.restaurant || null) : (res.shop || null));
     const relatedData = res.related || res.relatedProducts || [];
+    const relatedTotal = Number(
+      res.relatedPagination?.total ?? res.relatedTotal ?? relatedData.length
+    );
     setRelated(relatedData);
     setRelatedPage(Number(res.relatedPagination?.page || 1));
-    setTotalRelatedCount(
-      Number(res.relatedPagination?.total ?? res.relatedTotal ?? relatedData.length)
+    setTotalRelatedCount(relatedTotal);
+    setRelatedTotalPages(
+      Number(res.relatedPagination?.totalPages || Math.ceil(relatedTotal / 8) || 1)
     );
+    setRelatedError(false);
+    setLoadingRelated(false);
     setSelectedOptions(pickDefaultOptions(res.product?.productOptions || []));
   }, []);
 
@@ -175,8 +186,11 @@ const GoMarketProduct = () => {
     };
   }, [lightboxOpen, galleryImages.length]);
 
+  const relatedHasMore = related.length < totalRelatedCount && relatedPage < relatedTotalPages;
+
   const loadMoreRelated = useCallback(async () => {
-    if (related.length >= totalRelatedCount || loadingRelated) return;
+    if (!relatedHasMore || loadingRelated) return;
+    const requestKey = cacheKey;
     const nextPage = relatedPage + 1;
     setRelatedError(false);
     setLoadingRelated(true);
@@ -185,6 +199,7 @@ const GoMarketProduct = () => {
         ? `/api/go-market/catalog/restaurant-item/${id}?relatedPage=${nextPage}&relatedLimit=8`
         : `/api/go-market/catalog/grocery-product/${id}?relatedPage=${nextPage}&relatedLimit=8`;
       const res = await fetchDataFromApi(endpoint);
+      if (activeCacheKeyRef.current !== requestKey) return;
       if (res?.success || res?.error === false) {
         const incoming = res.related || res.relatedProducts || [];
         if (incoming.length > 0) {
@@ -193,27 +208,29 @@ const GoMarketProduct = () => {
             const fresh = incoming.filter((x) => !seen.has(String(x._id)));
             return [...prev, ...fresh];
           });
+          const nextTotal = Number(res.relatedPagination?.total ?? totalRelatedCount);
           setRelatedPage(nextPage);
-          setTotalRelatedCount(Number(res.relatedPagination?.total ?? totalRelatedCount));
+          setTotalRelatedCount(nextTotal);
+          setRelatedTotalPages(
+            Number(res.relatedPagination?.totalPages || Math.ceil(nextTotal / 8) || 1)
+          );
         } else {
           setTotalRelatedCount(related.length);
+          setRelatedTotalPages(relatedPage);
         }
+      } else {
+        setRelatedError(true);
       }
     } catch {
-      setRelatedError(true);
+      if (activeCacheKeyRef.current === requestKey) {
+        setRelatedError(true);
+      }
     } finally {
-      setLoadingRelated(false);
+      if (activeCacheKeyRef.current === requestKey) {
+        setLoadingRelated(false);
+      }
     }
-  }, [related.length, totalRelatedCount, loadingRelated, relatedPage, isRestaurant, id]);
-
-  const relatedHasMore = related.length < totalRelatedCount;
-  const relatedSentinel = useInfiniteScroll({
-    enabled: related.length > 0,
-    hasMore: relatedHasMore && !relatedError,
-    loading: loading || loadingRelated,
-    onLoadMore: loadMoreRelated,
-    rootMargin: "480px 0px",
-  });
+  }, [relatedHasMore, loadingRelated, cacheKey, relatedPage, isRestaurant, id, totalRelatedCount, related.length]);
 
   const foodTypeLabel = getFoodTypeLabel(product);
   const foodTypeCls = getFoodTypeClass(foodTypeLabel);
@@ -515,7 +532,6 @@ const GoMarketProduct = () => {
     ? (shopData?.restaurantName || product.brand || "Restaurant")
     : (shopData?.shopName || product.brand || "Shop");
   const storeLogo = isRestaurant ? shopData?.restaurantLogo : shopData?.shopLogo;
-  const hasMoreProducts = related.length < totalRelatedCount;
 
   return (
     <div className="gmp-root gmo-page">
@@ -874,7 +890,6 @@ const GoMarketProduct = () => {
             </div>
 
             <InfiniteScrollFooter
-              sentinelRef={relatedSentinel}
               loadingMore={loadingRelated}
               hasMore={relatedHasMore}
               loadedCount={related.length}

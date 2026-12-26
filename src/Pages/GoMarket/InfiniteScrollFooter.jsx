@@ -30,7 +30,7 @@ export default function InfiniteScrollFooter({
 
   return (
     <div className={`gmi-wrap${accentCls}${smoothCompact ? " is-smooth" : ""}`}>
-      <div ref={sentinelRef} className="gmi-sentinel" aria-hidden="true" />
+      {sentinelRef && <div ref={sentinelRef} className="gmi-sentinel" aria-hidden="true" />}
 
       {loadingMore && (
         <div className="gmi-loading-zone" role="status" aria-live="polite">
